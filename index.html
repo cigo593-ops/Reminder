@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daily Routine Reminder — Kişisel Asistan</title>
+    <style>
+        :root {
+            --bg: #f1f5f9;
+            --card: #ffffff;
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --voice: #7c3aed;
+            --voice-hover: #6d28d9;
+            --alarm: #dc2626;
+            --text: #1e293b;
+            --muted: #64748b;
+            --border: #e2e8f0;
+            --success: #10b981;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            padding: 1.5rem 1rem;
+            margin: 0;
+        }
+
+        .container {
+            background: var(--card);
+            max-width: 840px;
+            width: 100%;
+            border-radius: 14px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+            padding: 1.75rem;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1rem;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 1rem;
+            margin-bottom: 1.25rem;
+        }
+
+        h1 {
+            margin: 0 0 0.25rem 0;
+            font-size: 1.45rem;
+        }
+
+        .clock-box {
+            text-align: right;
+            background: var(--bg);
+            padding: 0.5rem 1rem;
+            border-radius: 8px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        #live-clock {
+            font-size: 1.4rem;
+            font-weight: 700;
+            color: var(--primary);
+        }
+
+        /* Ayar Panelleri */
+        .settings-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 0.75rem;
+            margin-bottom: 1.25rem;
+            background: #f8fafc;
+            padding: 1rem;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+        }
+
+        .setting-card {
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
+        }
+
+        .setting-card label {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+        }
+
+        .inline-row {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+
+        input[type="date"], input[type="time"], input[type="text"], select {
+            padding: 0.5rem 0.7rem;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 0.9rem;
+            font-family: inherit;
+            background: white;
+            color: var(--text);
+        }
+
+        .assistant-banner {
+            background-color: #eff6ff;
+            border-left: 4px solid var(--primary);
+            padding: 1rem 1.2rem;
+            border-radius: 8px;
+            margin-bottom: 1.25rem;
+            font-size: 0.95rem;
+            line-height: 1.55;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+            flex-wrap: wrap;
+        }
+
+        .controls {
+            display: grid;
+            grid-template-columns: 110px 155px 1fr auto;
+            gap: 0.5rem;
+            margin-bottom: 1.5rem;
+        }
+
+        @media (max-width: 680px) {
+            .controls {
+                grid-template-columns: 1fr 1fr;
+            }
+            .controls input[type="text"], .controls button {
+                grid-column: span 2;
+            }
+        }
+
+        button {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 0.55rem 0.95rem;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 500;
+            font-size: 0.88rem;
+            transition: background 0.15s;
+        }
+
+        button:hover {
+            background-color: var(--primary-hover);
+        }
+
+        button.voice-btn {
+            background-color: var(--voice);
+            white-space: nowrap;
+        }
+
+        button.voice-btn:hover {
+            background-color: var(--voice-hover);
+        }
+
+        button.secondary {
+            background-color: white;
+            color: var(--text);
+            border: 1px solid var(--border);
+        }
+
+        button.secondary:hover {
+            background-color: var(--bg);
+        }
+
+        .table-wrap {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 1.25rem;
+        }
+
+        th, td {
+            text-align: left;
+            padding: 0.75rem 0.6rem;
+            border-bottom: 1px solid var(--border);
+        }
+
+        th {
+            color: var(--muted);
+            font-size: 0.78rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .badge {
+            background: var(--bg);
+            padding: 0.25rem 0.55rem;
+            border-radius: 4px;
+            font-weight: 600;
+            font-size: 0.82rem;
+            font-variant-numeric: tabular-nums;
+            display: inline-block;
+        }
+
+        .freq-badge {
+            font-size: 0.75rem;
+            padding: 0.22rem 0.55rem;
+            border-radius: 999px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .freq-once { background: #e2e8f0; color: #334155; }
+        .freq-daily, .freq-continuous { background: #dbeafe; color: #1e40af; }
+        .freq-weekly { background: #dcfce7; color: #166534; }
+        .freq-monthly { background: #fef3c7; color: #92400e; }
+        .freq-yearly { background: #f3e8ff; color: #6b21a8; }
+
+        .completed-text {
+            text-decoration: line-through;
+            color: var(--muted);
+        }
+
+        input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+            accent-color: var(--success);
+        }
+
+        .footer-actions {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+            padding-top: 0.75rem;
+            border-top: 1px solid var(--border);
+            font-size: 0.85rem;
+            color: var(--muted);
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 0.45rem;
+            flex-wrap: wrap;
+        }
+
+        .delete-btn {
+            background: none;
+            color: #ef4444;
+            padding: 0.25rem 0.5rem;
+            font-size: 0.85rem;
+        }
+
+        .delete-btn:hover {
+            background: #fee2e2;
+        }
+
+        /* Alarm Modalı */
+        .alarm-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.7);
+            justify-content: center;
+            align-items: center;
+            z-index: 999;
+            padding: 1rem;
+        }
+
+        .alarm-box {
+            background: white;
+            padding: 2rem;
+            border-radius: 14px;
+            max-width: 440px;
+            width: 100%;
+            text-align: center;
+            border-top: 6px solid var(--alarm);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.25);
+        }
+
+        .alarm-box h2 {
+            color: var(--alarm);
+            margin-top: 0;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <div>
+            <h1 id="greeting">Daily Routine Reminder</h1>
+            <div id="selected-date-label" style="color: var(--muted); font-size: 0.9rem;"></div>
+        </div>
+        <div class="clock-box">
+            <div id="live-clock">00:00:00</div>
+            <div style="font-size: 0.75rem; color: var(--muted);">24 Saatlik Sistem</div>
+        </div>
+    </header>
+
+    <!-- Tarih, Asistan Alarm Saatleri ve Ses Ayarları -->
+    <div class="settings-grid">
+        <div class="setting-card">
+            <label for="plan-date">İleri / Geçmiş Tarih Seçimi</label>
+            <div class="inline-row">
+                <input type="date" id="plan-date">
+                <button class="secondary" onclick="goToToday()">Bugün</button>
+            </div>
+        </div>
+
+        <div class="setting-card">
+            <label>Asistan Sabah & Gün Sonu Saatleri (24s)</label>
+            <div class="inline-row">
+                <span style="font-size: 0.85rem;">Sabah:</span>
+                <input type="time" id="morning-brief-time" onchange="saveSettings()" title="Sabah toplu hatırlatma saati">
+                <span style="font-size: 0.85rem;">Akşam:</span>
+                <input type="time" id="evening-review-time" onchange="saveSettings()" title="Gün sonu sorgu saati">
+            </div>
+        </div>
+
+        <div class="setting-card">
+            <label>Alarm Melodisi & Sesli Okuma</label>
+            <div class="inline-row">
+                <select id="alarm-melody" onchange="saveSettings()" title="Zil sesi seçin">
+                    <option value="chime">🔔 Yumuşak Melodi</option>
+                    <option value="classic">⏰ Klasik Alarm Zili</option>
+                    <option value="none">🔇 Zil Yok (Sadece Ses)</option>
+                </select>
+                <label style="font-size: 0.82rem; text-transform: none; color: var(--text); cursor: pointer;">
+                    <input type="checkbox" id="auto-voice-toggle" onchange="saveSettings()" style="width: 14px; height: 14px; vertical-align: middle;"> Sesli Oku
+                </label>
+                <button class="secondary" onclick="testAlarmAndVoice()" style="padding: 0.4rem 0.65rem; font-size: 0.8rem;">Test Et</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Kişisel Asistan Mesaj Alanı -->
+    <div class="assistant-banner">
+        <div id="assistant-message" style="flex: 1;">Asistanınız hazırlanıyor...</div>
+        <button class="voice-btn" onclick="speakAssistantMessage()">🔊 Sesli Dinle</button>
+    </div>
+
+    <!-- Yeni Görev Ekleme Formu -->
+    <div class="controls">
+        <input type="time" id="new-task-time" value="09:00" title="24 saat biçiminde görev saati">
+        <select id="new-task-freq" title="Tekrar Sıklığı">
+            <option value="daily">Günlük</option>
+            <option value="continuous">Sürekli (Her Gün)</option>
+            <option value="weekly">Haftalık</option>
+            <option value="monthly">Aylık</option>
+            <option value="yearly">Yıllık</option>
+            <option value="once">Tek Seferlik (İleri Tarih)</option>
+        </select>
+        <input type="text" id="new-task-input" placeholder="Yeni görev ekleyin (Örn: Task 4)...">
+        <button onclick="addTask()">+ Görev Ekle</button>
+    </div>
+
+    <!-- Takip Tablosu -->
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th style="width: 8%;">Sıra</th>
+                    <th style="width: 13%;">Saat</th>
+                    <th style="width: 19%;">Periyot</th>
+                    <th>Görev</th>
+                    <th style="width: 13%; text-align: center;">Tamamlandı</th>
+                    <th style="width: 7%;"></th>
+                </tr>
+            </thead>
+            <tbody id="task-table-body">
+                <!-- Görevler burada listelenir -->
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Alt Kontroller ve JSON Dışa/İçe Aktar -->
+    <div class="footer-actions">
+        <span id="progress-summary">0 / 0 tamamlandı</span>
+        <div class="btn-group">
+            <button class="secondary" onclick="toggleMode()">Gün Sonu Modunu Önizle</button>
+            <button class="secondary" onclick="resetCompletedForDate()">Günü Sıfırla</button>
+            <button class="secondary" onclick="exportData()" title="Tüm görev ve ayarları yedekle">📤 Dışa Aktar</button>
+            <button class="secondary" onclick="document.getElementById('import-file').click()" title="Yedek dosyasından geri yükle">📥 İçe Aktar</button>
+            <input type="file" id="import-file" accept=".json" style="display: none;" onchange="importData(event)">
+        </div>
+    </div>
+</div>
+
+<!-- Alarm Uyarı Penceresi -->
+<div class="alarm-overlay" id="alarm-modal">
+    <div class="alarm-box">
+        <h2>⏰ Kişisel Asistan Alarmı</h2>
+        <p id="alarm-modal-text" style="font-size: 1.05rem; font-weight: 600; margin: 1rem 0; line-height: 1.5;"></p>
+        <button onclick="stopAlarm()" style="background: var(--alarm); width: 100%; padding: 0.75rem; font-size: 1rem;">Alarmı Sustur ve Tamam</button>
+    </div>
+</div>
+
+<script>
+    const freqLabels = {
+        once: { text: "Tek Seferlik", cls: "freq-once" },
+        daily: { text: "Günlük", cls: "freq-daily" },
+        continuous: { text: "Sürekli", cls: "freq-continuous" },
+        weekly: { text: "Haftalık", cls: "freq-weekly" },
+        monthly: { text: "Aylık", cls: "freq-monthly" },
+        yearly: { text: "Yıllık", cls: "freq-yearly" }
+    };
+
+    // Varsayılan başlangıç görevleri: [Task 1, Task 2, Task 3]
+    const defaultRules = [
+        { id: 1, time: "08:30", freq: "daily", startDate: "2020-01-01", text: "Task 1" },
+        { id: 2, time: "13:00", freq: "daily", startDate: "2020-01-01", text: "Task 2" },
+        { id: 3, time: "17:30", freq: "daily", startDate: "2020-01-01", text: "Task 3" }
+    ];
+
+    const defaultSettings = {
+        morningTime: "08:00",
+        eveningTime: "21:00",
+        melody: "chime",
+        autoVoice: true
+    };
+
+    let taskRules = JSON.parse(localStorage.getItem('drr_taskRules')) || defaultRules;
+    let completionLog = JSON.parse(localStorage.getItem('drr_completionLog')) || {};
+    let settings = JSON.parse(localStorage.getItem('drr_settings')) || defaultSettings;
+
+    let triggeredAlarms = {};
+    let forceEvening = false;
+    let currentPlainPrompt = "";
+    let alarmInterval = null;
+    let audioCtx = null;
+
+    const datePicker = document.getElementById('plan-date');
+    const morningInput = document.getElementById('morning-brief-time');
+    const eveningInput = document.getElementById('evening-review-time');
+    const melodySelect = document.getElementById('alarm-melody');
+    const autoVoiceCheckbox = document.getElementById('auto-voice-toggle');
+
+    function getTodayISO() {
+        const now = new Date();
+        const offset = now.getTimezoneOffset() * 60000;
+        return new Date(now - offset).toISOString().split('T')[0];
+    }
+
+    function saveStorage() {
+        localStorage.setItem('drr_taskRules', JSON.stringify(taskRules));
+        localStorage.setItem('drr_completionLog', JSON.stringify(completionLog));
+    }
+
+    function saveSettings() {
+        settings = {
+            morningTime: morningInput.value || "08:00",
+            eveningTime: eveningInput.value || "21:00",
+            melody: melodySelect.value,
+            autoVoice: autoVoiceCheckbox.checked
+        };
+        localStorage.setItem('drr_settings', JSON.stringify(settings));
+        render();
+    }
+
+    function loadSettingsUI() {
+        morningInput.value = settings.morningTime;
+        eveningInput.value = settings.eveningTime;
+        melodySelect.value = settings.melody;
+        autoVoiceCheckbox.checked = settings.autoVoice;
+    }
+
+    function getTasksForDate(targetDateStr) {
+        const targetDate = new Date(targetDateStr + "T00:00:00");
+
+        const matched = taskRules.filter(rule => {
+            const startDate = new Date(rule.startDate + "T00:00:00");
+            if (targetDate < startDate) return false;
+
+            if (rule.freq === "once") return rule.startDate === targetDateStr;
+            if (rule.freq === "daily" || rule.freq === "continuous") return true;
+            if (rule.freq === "weekly") return targetDate.getDay() === startDate.getDay();
+            if (rule.freq === "monthly") return targetDate.getDate() === startDate.getDate();
+            if (rule.freq === "yearly") {
+                return targetDate.getDate() === startDate.getDate() && targetDate.getMonth() === startDate.getMonth();
+            }
+            return false;
+        });
+
+        matched.sort((a, b) => a.time.localeCompare(b.time));
+        return matched;
+    }
+
+    function isCompleted(dateStr, taskId) {
+        return !!(completionLog[dateStr] && completionLog[dateStr][taskId]);
+    }
+
+    function toggleTask(taskId) {
+        const dateStr = datePicker.value;
+        if (!completionLog[dateStr]) completionLog[dateStr] = {};
+        completionLog[dateStr][taskId] = !completionLog[dateStr][taskId];
+        saveStorage();
+        render();
+    }
+
+    function addTask() {
+        const input = document.getElementById('new-task-input');
+        const timeInput = document.getElementById('new-task-time');
+        const freqInput = document.getElementById('new-task-freq');
+
+        const text = input.value.trim();
+        const time = timeInput.value || "09:00";
+        const freq = freqInput.value;
+        if (!text) return;
+
+        taskRules.push({
+            id: Date.now(),
+            time: time,
+            freq: freq,
+            startDate: datePicker.value,
+            text: text
+        });
+
+        input.value = '';
+        saveStorage();
+        render();
+    }
+
+    function deleteRule(taskId) {
+        taskRules = taskRules.filter(r => r.id !== taskId);
+        saveStorage();
+        render();
+    }
+
+    function resetCompletedForDate() {
+        const dateStr = datePicker.value;
+        completionLog[dateStr] = {};
+        saveStorage();
+        render();
+    }
+
+    function goToToday() {
+        datePicker.value = getTodayISO();
+        forceEvening = false;
+        render();
+    }
+
+    function toggleMode() {
+        forceEvening = !forceEvening;
+        render();
+    }
+
+    // Dışa Aktar (JSON)
+    function exportData() {
+        const backup = {
+            version: 1,
+            exportedAt: new Date().toISOString(),
+            settings: settings,
+            taskRules: taskRules,
+            completionLog: completionLog
+        };
+        const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `Daily-Routine-Backup-${getTodayISO()}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    // İçe Aktar (JSON)
+    function importData(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const data = JSON.parse(e.target.result);
+                if (data.taskRules && Array.isArray(data.taskRules)) {
+                    taskRules = data.taskRules;
+                    completionLog = data.completionLog || {};
+                    if (data.settings) {
+                        settings = { ...defaultSettings, ...data.settings };
+                        localStorage.setItem('drr_settings', JSON.stringify(settings));
+                        loadSettingsUI();
+                    }
+                    saveStorage();
+                    render();
+                    alert("Yedek başarıyla içe aktarıldı!");
+                } else {
+                    alert("Geçersiz yedek dosyası formatı.");
+                }
+            } catch (err) {
+                alert("Dosya okunurken hata oluştu: " + err.message);
+            }
+            event.target.value = "";
+        };
+        reader.readAsText(file);
+    }
+
+    // Melodi Sentezleyici (Web Audio API)
+    function playMelody() {
+        const type = settings.melody;
+        if (type === "none") return;
+
+        try {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+
+            const now = audioCtx.currentTime;
+            if (type === "chime") {
+                [523.25, 659.25, 783.99].forEach((freq, i) => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now + i * 0.16);
+                    gain.gain.setValueAtTime(0.2, now + i * 0.16);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.16 + 0.5);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now + i * 0.16);
+                    osc.stop(now + i * 0.16 + 0.5);
+                });
+            } else if (type === "classic") {
+                [880, 880].forEach((freq, i) => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(freq, now + i * 0.25);
+                    gain.gain.setValueAtTime(0.15, now + i * 0.25);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.25 + 0.18);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now + i * 0.25);
+                    osc.stop(now + i * 0.25 + 0.18);
+                });
+            }
+        } catch (e) {}
+    }
+
+    function speakText(text) {
+        if (!('speechSynthesis' in window)) return;
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = 'tr-TR';
+        utterance.rate = 1.0;
+        window.speechSynthesis.speak(utterance);
+    }
+
+    function triggerAlarm(modalText, spokenMessage) {
+        document.getElementById('alarm-modal-text').textContent = modalText;
+        document.getElementById('alarm-modal').style.display = 'flex';
+
+        playMelody();
+        clearInterval(alarmInterval);
+        alarmInterval = setInterval(playMelody, 1800);
+
+        if (settings.autoVoice) {
+            // Melodinin ilk vuruşundan hemen sonra sesli okumayı başlat
+            setTimeout(() => speakText(spokenMessage), 650);
+        }
+    }
+
+    function stopAlarm() {
+        clearInterval(alarmInterval);
+        document.getElementById('alarm-modal').style.display = 'none';
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    }
+
+    function testAlarmAndVoice() {
+        triggerAlarm(
+            "Test Alarmı: Melodi ve sesli okuma aktif!",
+            "Kişisel asistanınız hazır. Seçtiğiniz zil melodisi ve sesli hatırlatma sistemi sorunsuz çalışıyor."
+        );
+    }
+
+    function speakAssistantMessage() {
+        speakText(currentPlainPrompt);
+    }
+
+    function updateAssistantPrompt(tasks) {
+        const now = new Date();
+        const currentHM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        const todayISO = getTodayISO();
+        const selectedDate = datePicker.value;
+        const isToday = selectedDate === todayISO;
+        const isFuture = selectedDate > todayISO;
+
+        const greetingEl = document.getElementById('greeting');
+        const bannerEl = document.getElementById('assistant-message');
+        const isEvening = forceEvening || (isToday && currentHM >= settings.eveningTime);
+
+        const completedCount = tasks.filter(t => isCompleted(selectedDate, t.id)).length;
+
+        if (isFuture && !forceEvening) {
+            greetingEl.textContent = "İleri Tarihli Plan Görünümü";
+            const listHtml = tasks.map((t, i) => `<strong>${i + 1}.</strong> [${t.time}] ${t.text}`).join(" &rarr; ");
+            bannerEl.innerHTML = `<strong>Kişisel Asistanınız:</strong> Seçtiğiniz ileri tarih için sırasıyla planlanan görevler:<br><div style="margin-top: 6px;">${listHtml || "Bu tarihe ait görev bulunmuyor."}</div>`;
+            currentPlainPrompt = tasks.length
+                ? "Seçtiğiniz ileri tarih için planlanan görevler sırasıyla: " + tasks.map((t, i) => `${i + 1}. görev saat ${t.time}, ${t.text}`).join(". ")
+                : "Bu tarihe ait planlanmış görev bulunmuyor.";
+        } else if (isEvening) {
+            greetingEl.textContent = "Gün Sonu Değerlendirmesi";
+            if (tasks.length === 0) {
+                bannerEl.innerHTML = "<strong>Kişisel Asistanınız:</strong> Bugün için kayıtlı görev bulunmuyor.";
+                currentPlainPrompt = "Bugün için kayıtlı görev bulunmuyor.";
+            } else if (completedCount === tasks.length) {
+                bannerEl.innerHTML = "<strong>Kişisel Asistanınız:</strong> Harika! Bugünkü tüm görevlerinizi eksiksiz tamamladınız.";
+                currentPlainPrompt = "Harika! Bugünkü tüm görevlerinizi eksiksiz tamamladınız.";
+            } else {
+                const pendingNames = tasks.filter(t => !isCompleted(selectedDate, t.id)).map(t => t.text).join(", ");
+                bannerEl.innerHTML = `<strong>Kişisel Asistanınız:</strong> Gün sona eriyor! Bugün aşağıdaki görevlerden hangilerini tamamladınız? (${completedCount}/${tasks.length} tamamlandı).`;
+                currentPlainPrompt = `Gün sona eriyor. Bugün hangi görevleri tamamladınız? Henüz işaretlenmeyen görevleriniz: ${pendingNames}.`;
+            }
+        } else {
+            greetingEl.textContent = "Günaydın! — Daily Routine Reminder";
+            if (tasks.length === 0) {
+                bannerEl.innerHTML = "<strong>Kişisel Asistanınız:</strong> Günaydın! Başlamak için saat ve periyot seçip görev ekleyin.";
+                currentPlainPrompt = "Günaydın! Başlamak için görev ekleyin.";
+            } else {
+                const taskListHtml = tasks.map((t, index) => `<strong>${index + 1}.</strong> [${t.time}] ${t.text}`).join(" &rarr; ");
+                bannerEl.innerHTML = `<strong>Kişisel Asistanınız:</strong> Her sabah olduğu gibi bugünkü görevlerinizi sırayla hatırlatıyorum:<br><div style="margin-top: 6px;">${taskListHtml}</div>`;
+                currentPlainPrompt = "Günaydın! Bugün sırasıyla yapmanız gereken görevler: " + tasks.map((t, i) => `${i + 1}. görev saat ${t.time}, ${t.text}`).join(". ");
+            }
+        }
+    }
+
+    function render() {
+        const selectedDate = datePicker.value;
+        const tasks = getTasksForDate(selectedDate);
+        const tbody = document.getElementById('task-table-body');
+        tbody.innerHTML = '';
+
+        tasks.forEach((task, index) => {
+            const done = isCompleted(selectedDate, task.id);
+            const fInfo = freqLabels[task.freq] || freqLabels.daily;
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td><span class="badge">#${index + 1}</span></td>
+                <td><span class="badge">${task.time}</span></td>
+                <td><span class="freq-badge ${fInfo.cls}">${fInfo.text}</span></td>
+                <td class="${done ? 'completed-text' : ''}">${task.text}</td>
+                <td style="text-align: center;">
+                    <input type="checkbox" ${done ? 'checked' : ''} onchange="toggleTask(${task.id})">
+                </td>
+                <td style="text-align: right;">
+                    <button class="delete-btn" onclick="deleteRule(${task.id})" title="Görevi kalıcı sil">✕</button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+
+        const completedCount = tasks.filter(t => isCompleted(selectedDate, t.id)).length;
+        document.getElementById('progress-summary').textContent = `${completedCount} / ${tasks.length} tamamlandı`;
+
+        const displayDate = new Date(selectedDate + "T00:00:00");
+        document.getElementById('selected-date-label').textContent = displayDate.toLocaleDateString('tr-TR', {
+            weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+        });
+
+        updateAssistantPrompt(tasks);
+    }
+
+    function startClockAndAlarms() {
+        setInterval(() => {
+            const now = new Date();
+            const hh = String(now.getHours()).padStart(2, '0');
+            const mm = String(now.getMinutes()).padStart(2, '0');
+            const ss = String(now.getSeconds()).padStart(2, '0');
+            const currentHM = `${hh}:${mm}`;
+
+            document.getElementById('live-clock').textContent = `${hh}:${mm}:${ss}`;
+
+            const todayISO = getTodayISO();
+            const todayTasks = getTasksForDate(todayISO);
+
+            // 1. Ayarlanan Sabah Toplu Hatırlatma Saati
+            const morningKey = `${todayISO}_morning_${settings.morningTime}`;
+            if (currentHM === settings.morningTime && !triggeredAlarms[morningKey] && todayTasks.length > 0) {
+                triggeredAlarms[morningKey] = true;
+                const summary = todayTasks.map((t, i) => `${i + 1}. görev saat ${t.time} ${t.text}`).join(". ");
+                triggerAlarm(
+                    `Günaydın! Bugünkü ${todayTasks.length} göreviniz sırasıyla hazır.`,
+                    `Günaydın! Bugün sırasıyla yapmanız gereken görevler: ${summary}`
+                );
+            }
+
+            // 2. Her Bir Görevin Kendi 24 Saatlik Alarm Zamanı
+            todayTasks.forEach((task, index) => {
+                const taskKey = `${todayISO}_task_${task.id}_${currentHM}`;
+                if (task.time === currentHM && !isCompleted(todayISO, task.id) && !triggeredAlarms[taskKey]) {
+                    triggeredAlarms[taskKey] = true;
+                    triggerAlarm(
+                        `Saat ${task.time} — ${index + 1}. Görev: ${task.text}`,
+                        `Hatırlatma zamanı! Saat ${task.time}. ${index + 1}. sıradaki göreviniz: ${task.text}`
+                    );
+                }
+            });
+
+            // 3. Ayarlanan Gün Sonu Sorgu Saati
+            const eveningKey = `${todayISO}_evening_${settings.eveningTime}`;
+            if (currentHM === settings.eveningTime && !triggeredAlarms[eveningKey] && todayTasks.length > 0) {
+                triggeredAlarms[eveningKey] = true;
+                if (datePicker.value === todayISO) render();
+                const pending = todayTasks.filter(t => !isCompleted(todayISO, t.id)).map(t => t.text);
+                const msg = pending.length === 0
+                    ? "Gün sona erdi. Bugünkü tüm görevlerinizi tamamladınız, tebrikler!"
+                    : `Gün sona erdi. Bugün hangi görevlerinizi tamamladınız? Henüz işaretlenmeyenler: ${pending.join(", ")}`;
+                triggerAlarm(
+                    "Gün Sonu Kontrolü: Bugün hangi görevlerinizi tamamladınız?",
+                    msg
+                );
+            }
+        }, 1000);
+    }
+
+    document.getElementById('new-task-input').addEventListener('keypress', function (e) {
+        if (e.key === 'Enter') addTask();
+    });
+
+    datePicker.addEventListener('change', () => {
+        forceEvening = false;
+        render();
+    });
+
+    // Başlangıç
+    loadSettingsUI();
+    datePicker.value = getTodayISO();
+    render();
+    startClockAndAlarms();
+</script>
+
+</body>
+</html>
+
