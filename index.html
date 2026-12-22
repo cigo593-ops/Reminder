@@ -291,7 +291,7 @@
         </div>
     </header>
 
-    <!-- Tarih, Asistan Alarm Saatleri ve Zil Sesi Ayarları -->
+    <!-- Tarih, Saatler ve Zil Sesi Ayarları -->
     <div class="settings-grid">
         <div class="setting-card">
             <label for="plan-date">İleri / Geçmiş Tarih Seçimi</label>
@@ -302,7 +302,7 @@
         </div>
 
         <div class="setting-card">
-            <label>Asistan Sabah & Gün Sonu Saatleri (24s)</label>
+            <label>SAATLER</label>
             <div class="inline-row">
                 <span style="font-size: 0.85rem;">Sabah:</span>
                 <input type="time" id="morning-brief-time" onchange="saveSettings()" title="Sabah toplu hatırlatma saati">
@@ -592,7 +592,6 @@
             const now = audioCtx.currentTime;
 
             if (type === "chime") {
-                // Yumuşak Melodi
                 [523.25, 659.25, 783.99].forEach((freq, i) => {
                     const osc = audioCtx.createOscillator();
                     const gain = audioCtx.createGain();
@@ -606,7 +605,6 @@
                     osc.stop(now + i * 0.16 + 0.5);
                 });
             } else if (type === "classic") {
-                // Klasik Çalar Saat
                 [880, 880, 880].forEach((freq, i) => {
                     const osc = audioCtx.createOscillator();
                     const gain = audioCtx.createGain();
@@ -620,7 +618,6 @@
                     osc.stop(now + i * 0.22 + 0.14);
                 });
             } else if (type === "digital") {
-                // Dijital Bip Sesi
                 [1046.5, 1318.5].forEach((freq, i) => {
                     const osc = audioCtx.createOscillator();
                     const gain = audioCtx.createGain();
@@ -634,7 +631,6 @@
                     osc.stop(now + i * 0.18 + 0.15);
                 });
             } else if (type === "bell") {
-                // Masa Zili (Çınlama)
                 const osc = audioCtx.createOscillator();
                 const gain = audioCtx.createGain();
                 osc.type = 'sine';
