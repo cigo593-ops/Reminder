@@ -109,6 +109,13 @@
             color: var(--text);
         }
 
+        .custom-sound-info {
+            font-size: 0.76rem;
+            color: var(--primary);
+            font-weight: 500;
+            word-break: break-all;
+        }
+
         .assistant-banner {
             background-color: #eff6ff;
             border-left: 4px solid var(--primary);
@@ -312,17 +319,21 @@
         </div>
 
         <div class="setting-card">
-            <label for="alarm-melody">Alarm</label>
+            <label for="alarm-melody">Hatırlatma Alarmı!</label>
             <div class="inline-row">
-                <select id="alarm-melody" onchange="saveSettings()" title="Zil sesi seçin">
+                <select id="alarm-melody" onchange="handleMelodyChange()" title="Zil sesi seçin">
                     <option value="chime">🔔 Yumuşak Melodi</option>
                     <option value="classic">⏰ Klasik Çalar Saat</option>
                     <option value="digital">📟 Dijital Bip Sesi</option>
                     <option value="bell">🛎️ Masa Zili (Çınlama)</option>
+                    <option value="custom">📂 Klasörden Ses Yükle...</option>
                     <option value="none">🔇 Sessiz (Sadece Ekran Uyarısı)</option>
                 </select>
-                <button class="secondary" onclick="testAlarm()" style="padding: 0.45rem 0.75rem; font-size: 0.82rem;">Zili Test Et</button>
+                <button class="secondary" onclick="document.getElementById('custom-audio-file').click()" style="padding: 0.45rem 0.65rem; font-size: 0.82rem;" title="Bilgisayardan veya telefondan ses dosyası seç">📂 Dosya Seç</button>
+                <button class="secondary" onclick="testAlarm()" style="padding: 0.45rem 0.65rem; font-size: 0.82rem;">Test Et</button>
+                <input type="file" id="custom-audio-file" accept="audio/*" style="display: none;" onchange="uploadCustomSound(event)">
             </div>
+            <div id="custom-sound-label" class="custom-sound-info"></div>
         </div>
     </div>
 
@@ -381,7 +392,7 @@
 <!-- Alarm Uyarı Penceresi -->
 <div class="alarm-overlay" id="alarm-modal">
     <div class="alarm-box">
-        <h2>⏰ Kişisel Asistan Alarmı</h2>
+        <h2>⏰ Hatırlatma Alarmı!</h2>
         <p id="alarm-modal-text" style="font-size: 1.05rem; font-weight: 600; margin: 1rem 0; line-height: 1.5;"></p>
         <button onclick="stopAlarm()" style="background: var(--alarm); width: 100%; padding: 0.75rem; font-size: 1rem;">Alarmı Sustur ve Tamam</button>
     </div>
@@ -397,7 +408,6 @@
         yearly: { text: "Yıllık", cls: "freq-yearly" }
     };
 
-    // Varsayılan başlangıç görevleri: [Task 1, Task 2, Task 3]
     const defaultRules = [
         { id: 1, time: "08:30", freq: "daily", startDate: "2020-01-01", text: "Task 1" },
         { id: 2, time: "13:00", freq: "daily", startDate: "2020-01-01", text: "Task 2" },
@@ -407,7 +417,9 @@
     const defaultSettings = {
         morningTime: "08:00",
         eveningTime: "21:00",
-        melody: "chime"
+        melody: "chime",
+        customAudioName: "",
+        customAudioData: ""
     };
 
     let taskRules = JSON.parse(localStorage.getItem('drr_taskRules')) || defaultRules;
@@ -418,11 +430,13 @@
     let forceEvening = false;
     let alarmInterval = null;
     let audioCtx = null;
+    let customAudioPlayer = null;
 
     const datePicker = document.getElementById('plan-date');
     const morningInput = document.getElementById('morning-brief-time');
     const eveningInput = document.getElementById('evening-review-time');
     const melodySelect = document.getElementById('alarm-melody');
+    const customSoundLabel = document.getElementById('custom-sound-label');
 
     function getTodayISO() {
         const now = new Date();
@@ -436,19 +450,62 @@
     }
 
     function saveSettings() {
-        settings = {
-            morningTime: morningInput.value || "08:00",
-            eveningTime: eveningInput.value || "21:00",
-            melody: melodySelect.value
-        };
-        localStorage.setItem('drr_settings', JSON.stringify(settings));
+        settings.morningTime = morningInput.value || "08:00";
+        settings.eveningTime = eveningInput.value || "21:00";
+        settings.melody = melodySelect.value;
+        try {
+            localStorage.setItem('drr_settings', JSON.stringify(settings));
+        } catch (e) {
+            alert("Ses dosyası tarayıcı hafızası (localStorage) sınırından büyük olduğu için kalıcı kaydedilemedi. Lütfen 3 MB'dan küçük bir MP3/WAV dosyası seçin.");
+        }
+        updateCustomSoundLabel();
         render();
+    }
+
+    function updateCustomSoundLabel() {
+        if (settings.customAudioName) {
+            customSoundLabel.textContent = `Yüklü Ses: ${settings.customAudioName}`;
+        } else {
+            customSoundLabel.textContent = "";
+        }
     }
 
     function loadSettingsUI() {
         morningInput.value = settings.morningTime;
         eveningInput.value = settings.eveningTime;
         melodySelect.value = settings.melody || "chime";
+        updateCustomSoundLabel();
+    }
+
+    function handleMelodyChange() {
+        if (melodySelect.value === "custom" && !settings.customAudioData) {
+            document.getElementById('custom-audio-file').click();
+        }
+        saveSettings();
+    }
+
+    // Klasörden Ses Dosyası Yükleme (Upload from folder)
+    function uploadCustomSound(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        if (file.size > 3.5 * 1024 * 1024) {
+            alert("Lütfen tarayıcıda sorunsuz saklanabilmesi için 3.5 MB'dan küçük bir ses dosyası (MP3, WAV, OGG) seçin.");
+            event.target.value = "";
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            settings.customAudioName = file.name;
+            settings.customAudioData = e.target.result;
+            settings.melody = "custom";
+            melodySelect.value = "custom";
+            saveSettings();
+            alert(`"${file.name}" alarm sesi olarak yüklendi!`);
+        };
+        reader.readAsDataURL(file);
+        event.target.value = "";
     }
 
     function getTasksForDate(targetDateStr) {
@@ -580,11 +637,8 @@
         reader.readAsText(file);
     }
 
-    // Zil Sesi Sentezleyici (Web Audio API)
-    function playMelody() {
-        const type = settings.melody;
-        if (type === "none") return;
-
+    // Yerleşik Zil Sesleri (Web Audio API)
+    function playBuiltInMelody(type) {
         try {
             if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
             if (audioCtx.state === 'suspended') audioCtx.resume();
@@ -646,21 +700,41 @@
     }
 
     function triggerAlarm(modalText) {
+        stopAlarm(); // Önceki çalan bir ses varsa durdur
         document.getElementById('alarm-modal-text').textContent = modalText;
         document.getElementById('alarm-modal').style.display = 'flex';
 
-        playMelody();
-        clearInterval(alarmInterval);
-        alarmInterval = setInterval(playMelody, 1600);
+        const type = settings.melody;
+        if (type === "none") return;
+
+        if (type === "custom" && settings.customAudioData) {
+            customAudioPlayer = new Audio(settings.customAudioData);
+            customAudioPlayer.loop = true;
+            customAudioPlayer.play().catch(() => {
+                playBuiltInMelody("chime");
+            });
+        } else {
+            const fallbackType = type === "custom" ? "chime" : type;
+            playBuiltInMelody(fallbackType);
+            alarmInterval = setInterval(() => playBuiltInMelody(fallbackType), 1600);
+        }
     }
 
     function stopAlarm() {
         clearInterval(alarmInterval);
+        if (customAudioPlayer) {
+            customAudioPlayer.pause();
+            customAudioPlayer.currentTime = 0;
+            customAudioPlayer = null;
+        }
         document.getElementById('alarm-modal').style.display = 'none';
     }
 
     function testAlarm() {
-        triggerAlarm("Test Alarmı: Seçtiğiniz zil sesi aktif!");
+        const label = settings.melody === "custom" && settings.customAudioName
+            ? `Test Alarmı: "${settings.customAudioName}" çalıyor!`
+            : "Test Alarmı: Seçtiğiniz zil sesi aktif!";
+        triggerAlarm(label);
     }
 
     function updateAssistantPrompt(tasks) {
