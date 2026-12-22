@@ -10,8 +10,6 @@
             --card: #ffffff;
             --primary: #2563eb;
             --primary-hover: #1d4ed8;
-            --voice: #7c3aed;
-            --voice-hover: #6d28d9;
             --alarm: #dc2626;
             --text: #1e293b;
             --muted: #64748b;
@@ -71,7 +69,7 @@
         /* Ayar Panelleri */
         .settings-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
             gap: 0.75rem;
             margin-bottom: 1.25rem;
             background: #f8fafc;
@@ -119,11 +117,6 @@
             margin-bottom: 1.25rem;
             font-size: 0.95rem;
             line-height: 1.55;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 1rem;
-            flex-wrap: wrap;
         }
 
         .controls {
@@ -156,15 +149,6 @@
 
         button:hover {
             background-color: var(--primary-hover);
-        }
-
-        button.voice-btn {
-            background-color: var(--voice);
-            white-space: nowrap;
-        }
-
-        button.voice-btn:hover {
-            background-color: var(--voice-hover);
         }
 
         button.secondary {
@@ -307,7 +291,7 @@
         </div>
     </header>
 
-    <!-- Tarih, Asistan Alarm Saatleri ve Ses Ayarları -->
+    <!-- Tarih, Asistan Alarm Saatleri ve Zil Sesi Ayarları -->
     <div class="settings-grid">
         <div class="setting-card">
             <label for="plan-date">İleri / Geçmiş Tarih Seçimi</label>
@@ -328,25 +312,23 @@
         </div>
 
         <div class="setting-card">
-            <label>Alarm Melodisi & Sesli Okuma</label>
+            <label for="alarm-melody">Alarm</label>
             <div class="inline-row">
                 <select id="alarm-melody" onchange="saveSettings()" title="Zil sesi seçin">
                     <option value="chime">🔔 Yumuşak Melodi</option>
-                    <option value="classic">⏰ Klasik Alarm Zili</option>
-                    <option value="none">🔇 Zil Yok (Sadece Ses)</option>
+                    <option value="classic">⏰ Klasik Çalar Saat</option>
+                    <option value="digital">📟 Dijital Bip Sesi</option>
+                    <option value="bell">🛎️ Masa Zili (Çınlama)</option>
+                    <option value="none">🔇 Sessiz (Sadece Ekran Uyarısı)</option>
                 </select>
-                <label style="font-size: 0.82rem; text-transform: none; color: var(--text); cursor: pointer;">
-                    <input type="checkbox" id="auto-voice-toggle" onchange="saveSettings()" style="width: 14px; height: 14px; vertical-align: middle;"> Sesli Oku
-                </label>
-                <button class="secondary" onclick="testAlarmAndVoice()" style="padding: 0.4rem 0.65rem; font-size: 0.8rem;">Test Et</button>
+                <button class="secondary" onclick="testAlarm()" style="padding: 0.45rem 0.75rem; font-size: 0.82rem;">Zili Test Et</button>
             </div>
         </div>
     </div>
 
     <!-- Kişisel Asistan Mesaj Alanı -->
     <div class="assistant-banner">
-        <div id="assistant-message" style="flex: 1;">Asistanınız hazırlanıyor...</div>
-        <button class="voice-btn" onclick="speakAssistantMessage()">🔊 Sesli Dinle</button>
+        <div id="assistant-message">Asistanınız hazırlanıyor...</div>
     </div>
 
     <!-- Yeni Görev Ekleme Formu -->
@@ -425,8 +407,7 @@
     const defaultSettings = {
         morningTime: "08:00",
         eveningTime: "21:00",
-        melody: "chime",
-        autoVoice: true
+        melody: "chime"
     };
 
     let taskRules = JSON.parse(localStorage.getItem('drr_taskRules')) || defaultRules;
@@ -435,7 +416,6 @@
 
     let triggeredAlarms = {};
     let forceEvening = false;
-    let currentPlainPrompt = "";
     let alarmInterval = null;
     let audioCtx = null;
 
@@ -443,7 +423,6 @@
     const morningInput = document.getElementById('morning-brief-time');
     const eveningInput = document.getElementById('evening-review-time');
     const melodySelect = document.getElementById('alarm-melody');
-    const autoVoiceCheckbox = document.getElementById('auto-voice-toggle');
 
     function getTodayISO() {
         const now = new Date();
@@ -460,8 +439,7 @@
         settings = {
             morningTime: morningInput.value || "08:00",
             eveningTime: eveningInput.value || "21:00",
-            melody: melodySelect.value,
-            autoVoice: autoVoiceCheckbox.checked
+            melody: melodySelect.value
         };
         localStorage.setItem('drr_settings', JSON.stringify(settings));
         render();
@@ -470,8 +448,7 @@
     function loadSettingsUI() {
         morningInput.value = settings.morningTime;
         eveningInput.value = settings.eveningTime;
-        melodySelect.value = settings.melody;
-        autoVoiceCheckbox.checked = settings.autoVoice;
+        melodySelect.value = settings.melody || "chime";
     }
 
     function getTasksForDate(targetDateStr) {
@@ -603,7 +580,7 @@
         reader.readAsText(file);
     }
 
-    // Melodi Sentezleyici (Web Audio API)
+    // Zil Sesi Sentezleyici (Web Audio API)
     function playMelody() {
         const type = settings.melody;
         if (type === "none") return;
@@ -613,13 +590,15 @@
             if (audioCtx.state === 'suspended') audioCtx.resume();
 
             const now = audioCtx.currentTime;
+
             if (type === "chime") {
+                // Yumuşak Melodi
                 [523.25, 659.25, 783.99].forEach((freq, i) => {
                     const osc = audioCtx.createOscillator();
                     const gain = audioCtx.createGain();
                     osc.type = 'sine';
                     osc.frequency.setValueAtTime(freq, now + i * 0.16);
-                    gain.gain.setValueAtTime(0.2, now + i * 0.16);
+                    gain.gain.setValueAtTime(0.22, now + i * 0.16);
                     gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.16 + 0.5);
                     osc.connect(gain);
                     gain.connect(audioCtx.destination);
@@ -627,60 +606,65 @@
                     osc.stop(now + i * 0.16 + 0.5);
                 });
             } else if (type === "classic") {
-                [880, 880].forEach((freq, i) => {
+                // Klasik Çalar Saat
+                [880, 880, 880].forEach((freq, i) => {
                     const osc = audioCtx.createOscillator();
                     const gain = audioCtx.createGain();
                     osc.type = 'square';
-                    osc.frequency.setValueAtTime(freq, now + i * 0.25);
-                    gain.gain.setValueAtTime(0.15, now + i * 0.25);
-                    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.25 + 0.18);
+                    osc.frequency.setValueAtTime(freq, now + i * 0.22);
+                    gain.gain.setValueAtTime(0.14, now + i * 0.22);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.22 + 0.14);
                     osc.connect(gain);
                     gain.connect(audioCtx.destination);
-                    osc.start(now + i * 0.25);
-                    osc.stop(now + i * 0.25 + 0.18);
+                    osc.start(now + i * 0.22);
+                    osc.stop(now + i * 0.22 + 0.14);
                 });
+            } else if (type === "digital") {
+                // Dijital Bip Sesi
+                [1046.5, 1318.5].forEach((freq, i) => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now + i * 0.18);
+                    gain.gain.setValueAtTime(0.25, now + i * 0.18);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.18 + 0.15);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now + i * 0.18);
+                    osc.stop(now + i * 0.18 + 0.15);
+                });
+            } else if (type === "bell") {
+                // Masa Zili (Çınlama)
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(1174.66, now);
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.9);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.9);
             }
         } catch (e) {}
     }
 
-    function speakText(text) {
-        if (!('speechSynthesis' in window)) return;
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = 'tr-TR';
-        utterance.rate = 1.0;
-        window.speechSynthesis.speak(utterance);
-    }
-
-    function triggerAlarm(modalText, spokenMessage) {
+    function triggerAlarm(modalText) {
         document.getElementById('alarm-modal-text').textContent = modalText;
         document.getElementById('alarm-modal').style.display = 'flex';
 
         playMelody();
         clearInterval(alarmInterval);
-        alarmInterval = setInterval(playMelody, 1800);
-
-        if (settings.autoVoice) {
-            // Melodinin ilk vuruşundan hemen sonra sesli okumayı başlat
-            setTimeout(() => speakText(spokenMessage), 650);
-        }
+        alarmInterval = setInterval(playMelody, 1600);
     }
 
     function stopAlarm() {
         clearInterval(alarmInterval);
         document.getElementById('alarm-modal').style.display = 'none';
-        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     }
 
-    function testAlarmAndVoice() {
-        triggerAlarm(
-            "Test Alarmı: Melodi ve sesli okuma aktif!",
-            "Kişisel asistanınız hazır. Seçtiğiniz zil melodisi ve sesli hatırlatma sistemi sorunsuz çalışıyor."
-        );
-    }
-
-    function speakAssistantMessage() {
-        speakText(currentPlainPrompt);
+    function testAlarm() {
+        triggerAlarm("Test Alarmı: Seçtiğiniz zil sesi aktif!");
     }
 
     function updateAssistantPrompt(tasks) {
@@ -701,31 +685,22 @@
             greetingEl.textContent = "İleri Tarihli Plan Görünümü";
             const listHtml = tasks.map((t, i) => `<strong>${i + 1}.</strong> [${t.time}] ${t.text}`).join(" &rarr; ");
             bannerEl.innerHTML = `<strong>Kişisel Asistanınız:</strong> Seçtiğiniz ileri tarih için sırasıyla planlanan görevler:<br><div style="margin-top: 6px;">${listHtml || "Bu tarihe ait görev bulunmuyor."}</div>`;
-            currentPlainPrompt = tasks.length
-                ? "Seçtiğiniz ileri tarih için planlanan görevler sırasıyla: " + tasks.map((t, i) => `${i + 1}. görev saat ${t.time}, ${t.text}`).join(". ")
-                : "Bu tarihe ait planlanmış görev bulunmuyor.";
         } else if (isEvening) {
             greetingEl.textContent = "Gün Sonu Değerlendirmesi";
             if (tasks.length === 0) {
                 bannerEl.innerHTML = "<strong>Kişisel Asistanınız:</strong> Bugün için kayıtlı görev bulunmuyor.";
-                currentPlainPrompt = "Bugün için kayıtlı görev bulunmuyor.";
             } else if (completedCount === tasks.length) {
                 bannerEl.innerHTML = "<strong>Kişisel Asistanınız:</strong> Harika! Bugünkü tüm görevlerinizi eksiksiz tamamladınız.";
-                currentPlainPrompt = "Harika! Bugünkü tüm görevlerinizi eksiksiz tamamladınız.";
             } else {
-                const pendingNames = tasks.filter(t => !isCompleted(selectedDate, t.id)).map(t => t.text).join(", ");
                 bannerEl.innerHTML = `<strong>Kişisel Asistanınız:</strong> Gün sona eriyor! Bugün aşağıdaki görevlerden hangilerini tamamladınız? (${completedCount}/${tasks.length} tamamlandı).`;
-                currentPlainPrompt = `Gün sona eriyor. Bugün hangi görevleri tamamladınız? Henüz işaretlenmeyen görevleriniz: ${pendingNames}.`;
             }
         } else {
             greetingEl.textContent = "Günaydın! — Daily Routine Reminder";
             if (tasks.length === 0) {
                 bannerEl.innerHTML = "<strong>Kişisel Asistanınız:</strong> Günaydın! Başlamak için saat ve periyot seçip görev ekleyin.";
-                currentPlainPrompt = "Günaydın! Başlamak için görev ekleyin.";
             } else {
                 const taskListHtml = tasks.map((t, index) => `<strong>${index + 1}.</strong> [${t.time}] ${t.text}`).join(" &rarr; ");
                 bannerEl.innerHTML = `<strong>Kişisel Asistanınız:</strong> Her sabah olduğu gibi bugünkü görevlerinizi sırayla hatırlatıyorum:<br><div style="margin-top: 6px;">${taskListHtml}</div>`;
-                currentPlainPrompt = "Günaydın! Bugün sırasıyla yapmanız gereken görevler: " + tasks.map((t, i) => `${i + 1}. görev saat ${t.time}, ${t.text}`).join(". ");
             }
         }
     }
@@ -783,11 +758,7 @@
             const morningKey = `${todayISO}_morning_${settings.morningTime}`;
             if (currentHM === settings.morningTime && !triggeredAlarms[morningKey] && todayTasks.length > 0) {
                 triggeredAlarms[morningKey] = true;
-                const summary = todayTasks.map((t, i) => `${i + 1}. görev saat ${t.time} ${t.text}`).join(". ");
-                triggerAlarm(
-                    `Günaydın! Bugünkü ${todayTasks.length} göreviniz sırasıyla hazır.`,
-                    `Günaydın! Bugün sırasıyla yapmanız gereken görevler: ${summary}`
-                );
+                triggerAlarm(`Günaydın! Bugünkü ${todayTasks.length} göreviniz sırasıyla hazır.`);
             }
 
             // 2. Her Bir Görevin Kendi 24 Saatlik Alarm Zamanı
@@ -795,10 +766,7 @@
                 const taskKey = `${todayISO}_task_${task.id}_${currentHM}`;
                 if (task.time === currentHM && !isCompleted(todayISO, task.id) && !triggeredAlarms[taskKey]) {
                     triggeredAlarms[taskKey] = true;
-                    triggerAlarm(
-                        `Saat ${task.time} — ${index + 1}. Görev: ${task.text}`,
-                        `Hatırlatma zamanı! Saat ${task.time}. ${index + 1}. sıradaki göreviniz: ${task.text}`
-                    );
+                    triggerAlarm(`Saat ${task.time} — ${index + 1}. Görev: ${task.text}`);
                 }
             });
 
@@ -807,14 +775,7 @@
             if (currentHM === settings.eveningTime && !triggeredAlarms[eveningKey] && todayTasks.length > 0) {
                 triggeredAlarms[eveningKey] = true;
                 if (datePicker.value === todayISO) render();
-                const pending = todayTasks.filter(t => !isCompleted(todayISO, t.id)).map(t => t.text);
-                const msg = pending.length === 0
-                    ? "Gün sona erdi. Bugünkü tüm görevlerinizi tamamladınız, tebrikler!"
-                    : `Gün sona erdi. Bugün hangi görevlerinizi tamamladınız? Henüz işaretlenmeyenler: ${pending.join(", ")}`;
-                triggerAlarm(
-                    "Gün Sonu Kontrolü: Bugün hangi görevlerinizi tamamladınız?",
-                    msg
-                );
+                triggerAlarm("Gün Sonu Kontrolü: Bugün hangi görevlerinizi tamamladınız?");
             }
         }, 1000);
     }
@@ -837,4 +798,3 @@
 
 </body>
 </html>
-
