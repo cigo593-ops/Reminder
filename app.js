@@ -1,0 +1,476 @@
+const DB_NAME = 'reminder_tz_db';
+const DB_VERSION = 1;
+const AUDIO_STORE = 'audio_files';
+const STORAGE_KEY = 'reminder_tz_items_v1';
+
+const COMMON_TIMEZONES = [
+  'UTC',
+  'Europe/Istanbul',
+  'Europe/London',
+  'Europe/Berlin',
+  'Europe/Paris',
+  'America/New_York',
+  'America/Chicago',
+  'America/Denver',
+  'America/Los_Angeles',
+  'Asia/Dubai',
+  'Asia/Tokyo',
+  'Asia/Singapore',
+  'Australia/Sydney'
+];
+
+let dbPromise = null;
+let sessionAudioUrl = null;
+let activeAlarmReminder = null;
+let alarmAudioEl = null;
+let beepInterval = null;
+
+function openAudioDb() {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(AUDIO_STORE)) {
+        db.createObjectStore(AUDIO_STORE, { keyPath: 'id' });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  return dbPromise;
+}
+
+async function saveAudioToIdb(id, file) {
+  const db = await openAudioDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(AUDIO_STORE, 'readwrite');
+    tx.objectStore(AUDIO_STORE).put({
+      id,
+      name: file.name,
+      type: file.type,
+      blob: file
+    });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function getAudioFromIdb(id) {
+  try {
+    const db = await openAudioDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(AUDIO_STORE, 'readonly');
+      const req = tx.objectStore(AUDIO_STORE).get(id);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
+function getLocalTimeZone() {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+}
+
+function getTimeZoneList() {
+  const localTz = getLocalTimeZone();
+  const supported = typeof Intl.supportedValuesOf === 'function'
+    ? Intl.supportedValuesOf('timeZone')
+    : COMMON_TIMEZONES;
+  const set = new Set([localTz, ...COMMON_TIMEZONES, ...supported]);
+  return Array.from(set).sort((a, b) => a.localeCompare(b));
+}
+
+function getOffsetMinutes(date, timeZone) {
+  const dtf = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  });
+  const parts = Object.fromEntries(
+    dtf.formatToParts(date).filter(p => p.type !== 'literal').map(p => [p.type, p.value])
+  );
+  const hour = parts.hour === '24' ? '00' : parts.hour;
+  const asUtc = Date.UTC(
+    Number(parts.year),
+    Number(parts.month) - 1,
+    Number(parts.day),
+    Number(hour),
+    Number(parts.minute),
+    Number(parts.second)
+  );
+  return (asUtc - date.getTime()) / 60000;
+}
+
+// Anchors to the target time zone's wall clock (DST-aware)
+function wallClockToEpochMs(dateStr, timeStr, timeZone) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const [hh, mm] = timeStr.split(':').map(Number);
+  let utcGuess = Date.UTC(y, m - 1, d, hh, mm, 0);
+  for (let i = 0; i < 3; i++) {
+    const offsetMin = getOffsetMinutes(new Date(utcGuess), timeZone);
+    utcGuess = Date.UTC(y, m - 1, d, hh, mm, 0) - offsetMin * 60000;
+  }
+  return utcGuess;
+}
+
+function formatInZone(epochMs, timeZone) {
+  return new Intl.DateTimeFormat(undefined, {
+    timeZone,
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZoneName: 'short'
+  }).format(new Date(epochMs));
+}
+
+function loadReminders() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  } catch {
+    return [];
+  }
+}
+
+function saveReminders(list) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+}
+
+function updateTzConversionPreview() {
+  const dateVal = document.getElementById('startDate').value;
+  const timeVal = document.getElementById('startTime').value;
+  const targetTz = document.getElementById('targetTz').value;
+  const localTz = getLocalTimeZone();
+  const el = document.getElementById('tzPreview');
+
+  if (!dateVal || !timeVal) {
+    el.textContent = 'Select a date and time to preview local vs. target time zone conversion.';
+    return;
+  }
+  const targetEpoch = wallClockToEpochMs(dateVal, timeVal, targetTz);
+  const localFormatted = formatInZone(targetEpoch, localTz);
+  const targetFormatted = formatInZone(targetEpoch, targetTz);
+  el.innerHTML = `<strong>Target (${targetTz}):</strong> ${targetFormatted}<br><strong>Your Local (${localTz}):</strong> ${localFormatted}`;
+}
+
+function toggleRepeatControls() {
+  const freq = document.getElementById('repeatFreq').value;
+  const endSection = document.getElementById('repeatEndSection');
+  endSection.style.display = freq === 'none' ? 'none' : 'block';
+
+  const endType = document.querySelector('input[name="endType"]:checked')?.value || 'never';
+  document.getElementById('endDateField').style.display = endType === 'on_date' ? 'block' : 'none';
+  document.getElementById('endCountField').style.display = endType === 'after_n' ? 'block' : 'none';
+}
+
+function advanceWallClock(dateStr, freq, interval) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (freq === 'daily') dt.setUTCDate(dt.getUTCDate() + interval);
+  else if (freq === 'weekly') dt.setUTCDate(dt.getUTCDate() + 7 * interval);
+  else if (freq === 'monthly') dt.setUTCMonth(dt.getUTCMonth() + interval);
+  return dt.toISOString().slice(0, 10);
+}
+
+function computeNextOccurrence(reminder) {
+  if (reminder.completed) return null;
+  if (reminder.repeatFreq === 'none') {
+    const epoch = wallClockToEpochMs(reminder.startDate, reminder.startTime, reminder.targetTz);
+    return epoch >= Date.now() - 60000 ? epoch : null;
+  }
+
+  let currentDate = reminder.startDate;
+  const interval = Math.max(1, Number(reminder.repeatInterval) || 1);
+  let occurrencesShown = reminder.firedCount || 0;
+  const maxGuards = 500;
+
+  for (let i = 0; i < maxGuards; i++) {
+    if (reminder.endType === 'after_n' && occurrencesShown >= Number(reminder.endCount || 1)) {
+      return null;
+    }
+    if (reminder.endType === 'on_date' && reminder.endDate && currentDate > reminder.endDate) {
+      return null;
+    }
+    const epoch = wallClockToEpochMs(currentDate, reminder.startTime, reminder.targetTz);
+    if (epoch >= Date.now() - 30000 && !reminder.firedEpochs?.includes(epoch)) {
+      return epoch;
+    }
+    currentDate = advanceWallClock(currentDate, reminder.repeatFreq, interval);
+  }
+  return null;
+}
+
+function startFallbackBeep() {
+  stopAlarmSound();
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return;
+  const ctx = new AudioCtx();
+  const playTone = () => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 880;
+    gain.gain.value = 0.12;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.35);
+  };
+  playTone();
+  beepInterval = setInterval(playTone, 1200);
+}
+
+async function playAlarmSound(reminder) {
+  stopAlarmSound();
+  if (sessionAudioUrl) {
+    alarmAudioEl = new Audio(sessionAudioUrl);
+    alarmAudioEl.loop = true;
+    try {
+      await alarmAudioEl.play();
+      return;
+    } catch {}
+  }
+  const stored = await getAudioFromIdb(reminder.audioId || 'default_alarm');
+  if (stored && stored.blob) {
+    const url = URL.createObjectURL(stored.blob);
+    alarmAudioEl = new Audio(url);
+    alarmAudioEl.loop = true;
+    try {
+      await alarmAudioEl.play();
+      return;
+    } catch {}
+  }
+  startFallbackBeep();
+}
+
+function stopAlarmSound() {
+  if (alarmAudioEl) {
+    alarmAudioEl.pause();
+    alarmAudioEl.currentTime = 0;
+    alarmAudioEl = null;
+  }
+  if (beepInterval) {
+    clearInterval(beepInterval);
+    beepInterval = null;
+  }
+}
+
+async function triggerAlarm(reminder, epochMs) {
+  activeAlarmReminder = { reminder, epochMs };
+  document.getElementById('alarmTitle').textContent = reminder.title || 'REMİNDER';
+  document.getElementById('alarmDesc').textContent = reminder.description || 'No description provided.';
+  document.getElementById('alarmTime').textContent = formatInZone(epochMs, getLocalTimeZone());
+  document.getElementById('alarmModal').classList.add('active');
+
+  if ('Notification' in window && Notification.permission === 'granted') {
+    try {
+      new Notification(reminder.title || 'REMİNDER', {
+        body: reminder.description || formatInZone(epochMs, reminder.targetTz),
+        requireInteraction: true
+      });
+    } catch {}
+  }
+
+  await playAlarmSound(reminder);
+}
+
+function dismissAlarm() {
+  stopAlarmSound();
+  document.getElementById('alarmModal').classList.remove('active');
+  if (!activeAlarmReminder) return;
+
+  const { reminder, epochMs } = activeAlarmReminder;
+  const list = loadReminders();
+  const idx = list.findIndex(r => r.id === reminder.id);
+  if (idx !== -1) {
+    const item = list[idx];
+    item.firedCount = (item.firedCount || 0) + 1;
+    item.firedEpochs = Array.from(new Set([...(item.firedEpochs || []), epochMs]));
+    if (item.repeatFreq === 'none') {
+      item.completed = true;
+    } else if (item.endType === 'after_n' && item.firedCount >= Number(item.endCount || 1)) {
+      item.completed = true;
+    }
+    saveReminders(list);
+  }
+  activeAlarmReminder = null;
+  renderReminders();
+}
+
+function renderReminders() {
+  const container = document.getElementById('reminderList');
+  const list = loadReminders();
+  if (!list.length) {
+    container.innerHTML = '<p class="notice">No reminders saved yet.</p>';
+    return;
+  }
+
+  const localTz = getLocalTimeZone();
+  container.innerHTML = list.map(r => {
+    const nextEpoch = computeNextOccurrence(r);
+    const nextText = nextEpoch
+      ? `${formatInZone(nextEpoch, localTz)} (local) / ${formatInZone(nextEpoch, r.targetTz)}`
+      : 'Finished / Completed';
+    const repeatLabel = r.repeatFreq === 'none'
+      ? 'One-time'
+      : `Every ${r.repeatInterval || 1} ${r.repeatFreq} — Ends: ${
+          r.endType === 'never' ? 'Never'
+          : r.endType === 'on_date' ? `On ${r.endDate}`
+          : `After ${r.endCount} occurrences`
+        }`;
+
+    return `
+      <div class="reminder-item">
+        <div class="reminder-top">
+          <div>
+            <div class="reminder-title">${escapeHtml(r.title)}</div>
+            <div class="reminder-meta">${escapeHtml(r.description || '')}</div>
+            <div class="reminder-meta">Next: ${escapeHtml(nextText)}</div>
+            <div class="reminder-meta">${escapeHtml(repeatLabel)} · Audio: ${escapeHtml(r.audioName || 'Fallback tone')}</div>
+          </div>
+          <button class="danger" onclick="deleteReminder('${r.id}')">Delete</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function deleteReminder(id) {
+  const next = loadReminders().filter(r => r.id !== id);
+  saveReminders(next);
+  renderReminders();
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, m => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[m]));
+}
+
+function checkDueReminders() {
+  if (activeAlarmReminder) return;
+  const now = Date.now();
+  const list = loadReminders();
+  for (const r of list) {
+    const nextEpoch = computeNextOccurrence(r);
+    if (nextEpoch !== null && now >= nextEpoch && now - nextEpoch < 60000) {
+      triggerAlarm(r, nextEpoch);
+      break;
+    }
+  }
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+  const localTz = getLocalTimeZone();
+  document.getElementById('localTzBadge').textContent = `Local: ${localTz}`;
+
+  const tzSelect = document.getElementById('targetTz');
+  getTimeZoneList().forEach(tz => {
+    const opt = document.createElement('option');
+    opt.value = tz;
+    opt.textContent = tz;
+    if (tz === localTz) opt.selected = true;
+    tzSelect.appendChild(opt);
+  });
+
+  const now = new Date(Date.now() + 5 * 60000);
+  document.getElementById('startDate').value = now.toISOString().slice(0, 10);
+  document.getElementById('startTime').value = now.toTimeString().slice(0, 5);
+
+  ['startDate', 'startTime', 'targetTz'].forEach(id => {
+    document.getElementById(id).addEventListener('change', updateTzConversionPreview);
+  });
+  updateTzConversionPreview();
+
+  document.getElementById('repeatFreq').addEventListener('change', toggleRepeatControls);
+  document.querySelectorAll('input[name="endType"]').forEach(el => {
+    el.addEventListener('change', toggleRepeatControls);
+  });
+  toggleRepeatControls();
+
+  const storedAudio = await getAudioFromIdb('default_alarm');
+  if (storedAudio) {
+    document.getElementById('audioStatus').textContent = `Saved in IndexedDB: ${storedAudio.name}`;
+  }
+
+  document.getElementById('audioPicker').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (sessionAudioUrl) URL.revokeObjectURL(sessionAudioUrl);
+    sessionAudioUrl = URL.createObjectURL(file);
+    try {
+      await saveAudioToIdb('default_alarm', file);
+      document.getElementById('audioStatus').textContent = `Selected & cached in IndexedDB: ${file.name}`;
+    } catch {
+      document.getElementById('audioStatus').textContent = `Selected for this session (storage fallback): ${file.name}`;
+    }
+  });
+
+  document.getElementById('previewAudioBtn').addEventListener('click', async () => {
+    await playAlarmSound({ audioId: 'default_alarm' });
+    setTimeout(() => stopAlarmSound(), 2500);
+  });
+
+  document.getElementById('requestNotifBtn').addEventListener('click', async () => {
+    if (!('Notification' in window)) return;
+    const perm = await Notification.requestPermission();
+    document.getElementById('notifStatus').textContent = `Permission: ${perm}`;
+  });
+
+  document.getElementById('reminderForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const repeatFreq = document.getElementById('repeatFreq').value;
+    const endType = document.querySelector('input[name="endType"]:checked')?.value || 'never';
+    const audioStatusText = document.getElementById('audioStatus').textContent;
+    const audioName = document.getElementById('audioPicker').files?.[0]?.name
+      || (audioStatusText.includes(':') ? audioStatusText.split(':').slice(1).join(':').trim() : 'Fallback tone');
+
+    const reminder = {
+      id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+      title: document.getElementById('title').value.trim() || 'REMİNDER',
+      description: document.getElementById('description').value.trim(),
+      startDate: document.getElementById('startDate').value,
+      startTime: document.getElementById('startTime').value,
+      targetTz: document.getElementById('targetTz').value,
+      repeatFreq,
+      repeatInterval: Math.max(1, Number(document.getElementById('repeatInterval').value) || 1),
+      endType,
+      endDate: document.getElementById('endDate').value,
+      endCount: Math.max(1, Number(document.getElementById('endCount').value) || 1),
+      audioId: 'default_alarm',
+      audioName,
+      firedCount: 0,
+      firedEpochs: [],
+      completed: false
+    };
+
+    const list = loadReminders();
+    list.unshift(reminder);
+    saveReminders(list);
+    renderReminders();
+    e.target.reset();
+    document.getElementById('targetTz').value = localTz;
+    document.getElementById('startDate').value = now.toISOString().slice(0, 10);
+    document.getElementById('startTime').value = now.toTimeString().slice(0, 5);
+    toggleRepeatControls();
+    updateTzConversionPreview();
+  });
+
+  document.getElementById('dismissAlarmBtn').addEventListener('click', dismissAlarm);
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  renderReminders();
+  setInterval(checkDueReminders, 1000);
+});
