@@ -1,7 +1,7 @@
 {
   "name": "REM\u0130NDER \u2014 \u0130stanbul & Berlin Alarm",
   "short_name": "REM\u0130NDER",
-  "description": "Android-focused \u0130stanbul & Berlin time-zone reminder web app with yearly repeat support and custom audio.",
+  "description": "Android-focused \u0130stanbul & Berlin time-zone reminder app with yearly repeat interval and native AlarmManager bridge.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

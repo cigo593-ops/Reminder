@@ -1,8 +1,6 @@
-# REMİNDER
+# REMİNDER (v4)
 
-Android-focused İstanbul & Berlin time-zone-aware reminder PWA designed for GitHub Pages.
+Android-focused **İstanbul & Berlin** time-zone-aware reminder web app + native Android `AlarmManager` bridge.
 
-## Updates in v2
-- Fixed Android native `<input type="date">`, `<input type="time">`, and `<select>` dropdown rendering (`appearance: auto`, `-webkit-appearance: menulist`, `color-scheme: dark`, `showPicker()` fallback).
-- Added **Yearly** repeat frequency (`yearly`) with Feb 29 leap-year clamping.
-- Restricted time zones to **İstanbul (`Europe/Istanbul`)** and **Berlin (`Europe/Berlin`)** with live side-by-side conversion preview.
+## What's Fixed in v4
+- **Android Date & Time Picker Reliability:** Added guaranteed `<select>` dropdowns for Month / Day / Year and Hour / Minute / Period **paired directly** with native `<input type="date">` and `<input type="time">` controls (so even Android WebViews/browsers that block `showPicker()` or hide calendar popups always work).

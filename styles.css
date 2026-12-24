@@ -83,7 +83,6 @@ label {
   margin-bottom: 6px;
 }
 
-/* Native Android pickers & <select> dropdowns: preserve native OS picker chrome */
 input[type="text"],
 input[type="date"],
 input[type="time"],
@@ -108,20 +107,42 @@ select {
   cursor: pointer;
 }
 
-input[type="date"],
-input[type="time"] {
-  appearance: auto;
-  -webkit-appearance: textfield;
-  position: relative;
-  z-index: 1;
+.picker-box {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
 }
 
-input[type="date"]::-webkit-calendar-picker-indicator,
-input[type="time"]::-webkit-calendar-picker-indicator {
-  opacity: 1;
-  cursor: pointer;
-  padding: 4px;
-  filter: invert(0.9);
+.picker-row-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.2fr;
+  gap: 8px;
+}
+
+.picker-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 0.9fr;
+  gap: 8px;
+}
+
+.native-subrow {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.native-subrow input[type="date"],
+.native-subrow input[type="time"] {
+  min-height: 36px;
+  padding: 4px 8px;
+  font-size: 0.85rem;
+  width: auto;
+  flex: 1;
 }
 
 textarea {
@@ -130,6 +151,13 @@ textarea {
 }
 
 .field { margin-bottom: 12px; }
+
+.interval-row {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 8px;
+  align-items: center;
+}
 
 .tz-preview {
   background: rgba(59, 130, 246, 0.12);
@@ -247,4 +275,15 @@ button.success { background: rgba(16, 185, 129, 0.2); border-color: rgba(16, 185
 .notice {
   font-size: 0.82rem;
   color: var(--muted);
+}
+
+.status-pill {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  color: #a7f3d0;
 }

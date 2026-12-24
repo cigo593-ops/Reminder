@@ -1,19 +1,137 @@
+
+function populateDateDropdowns(baseYear) {
+  const monthEl = document.getElementById('dateMonth');
+  const dayEl = document.getElementById('dateDay');
+  const yearEl = document.getElementById('dateYear');
+
+  monthEl.innerHTML = '';
+  for (let m = 1; m <= 12; m++) {
+    const opt = document.createElement('option');
+    opt.value = String(m).padStart(2, '0');
+    opt.textContent = new Date(2026, m - 1, 1).toLocaleString(undefined, { month: 'short' });
+    monthEl.appendChild(opt);
+  }
+
+  yearEl.innerHTML = '';
+  for (let y = baseYear - 1; y <= baseYear + 25; y++) {
+    const opt = document.createElement('option');
+    opt.value = String(y);
+    opt.textContent = String(y);
+    yearEl.appendChild(opt);
+  }
+
+  rebuildDaysForSelectedMonthYear();
+}
+
+function rebuildDaysForSelectedMonthYear() {
+  const monthEl = document.getElementById('dateMonth');
+  const dayEl = document.getElementById('dateDay');
+  const yearEl = document.getElementById('dateYear');
+  const y = Number(yearEl.value) || 2026;
+  const m = Number(monthEl.value) || 1;
+  const prevDay = Number(dayEl.value) || 1;
+  const maxDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+
+  dayEl.innerHTML = '';
+  for (let d = 1; d <= maxDay; d++) {
+    const opt = document.createElement('option');
+    opt.value = String(d).padStart(2, '0');
+    opt.textContent = String(d).padStart(2, '0');
+    dayEl.appendChild(opt);
+  }
+  dayEl.value = String(Math.min(prevDay, maxDay)).padStart(2, '0');
+}
+
+function populateTimeDropdowns() {
+  const hourEl = document.getElementById('timeHour');
+  const minEl = document.getElementById('timeMinute');
+  hourEl.innerHTML = '';
+  for (let h = 0; h < 24; h++) {
+    const opt = document.createElement('option');
+    opt.value = String(h).padStart(2, '0');
+    opt.textContent = String(h).padStart(2, '0');
+    hourEl.appendChild(opt);
+  }
+  minEl.innerHTML = '';
+  for (let m = 0; m < 60; m++) {
+    const opt = document.createElement('option');
+    opt.value = String(m).padStart(2, '0');
+    opt.textContent = String(m).padStart(2, '0');
+    minEl.appendChild(opt);
+  }
+}
+
+function syncDropdownsFromInputs() {
+  const dateVal = document.getElementById('startDate').value;
+  const timeVal = document.getElementById('startTime').value;
+  if (dateVal && /^\d{4}-\d{2}-\d{2}$/.test(dateVal)) {
+    const [y, m, d] = dateVal.split('-');
+    const yearEl = document.getElementById('dateYear');
+    if (!Array.from(yearEl.options).some(o => o.value === y)) {
+      const opt = document.createElement('option');
+      opt.value = y;
+      opt.textContent = y;
+      yearEl.appendChild(opt);
+    }
+    yearEl.value = y;
+    document.getElementById('dateMonth').value = m;
+    rebuildDaysForSelectedMonthYear();
+    document.getElementById('dateDay').value = d;
+  }
+  if (timeVal && /^\d{2}:\d{2}$/.test(timeVal)) {
+    const [hh, mm] = timeVal.split(':');
+    document.getElementById('timePeriod').value = '24h';
+    document.getElementById('timeHour').value = hh;
+    document.getElementById('timeMinute').value = mm;
+  }
+}
+
+function syncInputsFromDropdowns() {
+  rebuildDaysForSelectedMonthYear();
+  const y = document.getElementById('dateYear').value;
+  const m = document.getElementById('dateMonth').value;
+  const d = document.getElementById('dateDay').value;
+  document.getElementById('startDate').value = `${y}-${m}-${d}`;
+
+  let h = Number(document.getElementById('timeHour').value) || 0;
+  const mm = document.getElementById('timeMinute').value || '00';
+  const period = document.getElementById('timePeriod').value;
+  if (period === 'AM') {
+    h = h % 12;
+  } else if (period === 'PM') {
+    h = (h % 12) + 12;
+  }
+  document.getElementById('startTime').value = `${String(h).padStart(2, '0')}:${mm}`;
+  updateTzConversionPreview();
+}
+
 const DB_NAME = 'reminder_tz_db';
 const DB_VERSION = 1;
 const AUDIO_STORE = 'audio_files';
-const STORAGE_KEY = 'reminder_tz_items_v2';
+const STORAGE_KEY = 'reminder_tz_items_v3';
 
-// Strictly İstanbul and Berlin time zones
 const ALLOWED_TIMEZONES = [
   { id: 'Europe/Istanbul', label: 'İstanbul (Europe/Istanbul)' },
   { id: 'Europe/Berlin', label: 'Berlin (Europe/Berlin)' }
 ];
+
+const UNIT_LABELS = {
+  none: 'One-time',
+  daily: 'Day(s)',
+  weekly: 'Week(s)',
+  monthly: 'Month(s)',
+  yearly: 'Year(s)'
+};
 
 let dbPromise = null;
 let sessionAudioUrl = null;
 let activeAlarmReminder = null;
 let alarmAudioEl = null;
 let beepInterval = null;
+
+function isNativeAndroidBridgeAvailable() {
+  return typeof window.AndroidAlarmBridge === 'object' && window.AndroidAlarmBridge !== null;
+}
 
 function openAudioDb() {
   if (dbPromise) return dbPromise;
@@ -60,6 +178,19 @@ async function getAudioFromIdb(id) {
   }
 }
 
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const res = String(reader.result || '');
+      const idx = res.indexOf(',');
+      resolve(idx >= 0 ? res.slice(idx + 1) : res);
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
 function getLocalTimeZone() {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Istanbul';
 }
@@ -103,7 +234,6 @@ function getOffsetMinutes(date, timeZone) {
   return (asUtc - date.getTime()) / 60000;
 }
 
-// Anchors to the selected city's wall clock (DST-aware for Berlin, UTC+3 for İstanbul)
 function wallClockToEpochMs(dateStr, timeStr, timeZone) {
   const [y, m, d] = dateStr.split('-').map(Number);
   const [hh, mm] = timeStr.split(':').map(Number);
@@ -161,10 +291,22 @@ function updateTzConversionPreview() {
     `<strong>Your Browser (${localTz}):</strong> ${localFormatted}`;
 }
 
-function toggleRepeatControls() {
-  const freq = document.getElementById('repeatFreq').value;
+function syncRepeatSelectors(source) {
+  const freqEl = document.getElementById('repeatFreq');
+  const unitEl = document.getElementById('repeatUnit');
+  const intervalField = document.getElementById('repeatIntervalField');
   const endSection = document.getElementById('repeatEndSection');
-  endSection.style.display = freq === 'none' ? 'none' : 'block';
+
+  if (source === 'unit') {
+    freqEl.value = unitEl.value;
+  } else {
+    unitEl.value = freqEl.value;
+  }
+
+  const freq = freqEl.value;
+  const isRepeating = freq !== 'none';
+  intervalField.style.display = isRepeating ? 'block' : 'none';
+  endSection.style.display = isRepeating ? 'block' : 'none';
 
   const endType = document.querySelector('input[name="endType"]:checked')?.value || 'never';
   document.getElementById('endDateField').style.display = endType === 'on_date' ? 'block' : 'none';
@@ -182,7 +324,6 @@ function advanceWallClock(dateStr, freq, interval) {
     dt.setUTCMonth(dt.getUTCMonth() + interval);
   } else if (freq === 'yearly') {
     const targetYear = y + interval;
-    // Clamp Feb 29 on non-leap years to Feb 28
     const maxDay = new Date(Date.UTC(targetYear, m, 0)).getUTCDate();
     return `${targetYear}-${String(m).padStart(2, '0')}-${String(Math.min(d, maxDay)).padStart(2, '0')}`;
   }
@@ -215,6 +356,27 @@ function computeNextOccurrence(reminder) {
     currentDate = advanceWallClock(currentDate, reminder.repeatFreq, interval);
   }
   return null;
+}
+
+// Schedules exact wake-up alarm in Android native wrapper (bypasses Doze & silent mode)
+function syncNativeAndroidAlarm(reminder) {
+  if (!isNativeAndroidBridgeAvailable()) return;
+  const nextEpoch = computeNextOccurrence(reminder);
+  if (nextEpoch) {
+    try {
+      window.AndroidAlarmBridge.scheduleExactAlarm(
+        String(reminder.id),
+        Number(nextEpoch),
+        String(reminder.title || 'REMİNDER'),
+        String(reminder.description || ''),
+        String(reminder.audioName || '')
+      );
+    } catch {}
+  } else {
+    try {
+      window.AndroidAlarmBridge.cancelAlarm(String(reminder.id));
+    } catch {}
+  }
 }
 
 function startFallbackBeep() {
@@ -310,6 +472,7 @@ function dismissAlarm() {
       item.completed = true;
     }
     saveReminders(list);
+    syncNativeAndroidAlarm(item);
   }
   activeAlarmReminder = null;
   renderReminders();
@@ -328,9 +491,10 @@ function renderReminders() {
     const nextText = nextEpoch
       ? `İstanbul: ${formatInZone(nextEpoch, 'Europe/Istanbul')} · Berlin: ${formatInZone(nextEpoch, 'Europe/Berlin')}`
       : 'Finished / Completed';
+    const unitLabel = UNIT_LABELS[r.repeatFreq] || r.repeatFreq;
     const repeatLabel = r.repeatFreq === 'none'
       ? 'One-time'
-      : `Every ${r.repeatInterval || 1} ${r.repeatFreq} — Ends: ${
+      : `Every ${r.repeatInterval || 1} ${unitLabel} — Ends: ${
           r.endType === 'never' ? 'Never'
           : r.endType === 'on_date' ? `On ${r.endDate}`
           : `After ${r.endCount} occurrences`
@@ -353,6 +517,9 @@ function renderReminders() {
 }
 
 function deleteReminder(id) {
+  if (isNativeAndroidBridgeAvailable()) {
+    try { window.AndroidAlarmBridge.cancelAlarm(String(id)); } catch {}
+  }
   const next = loadReminders().filter(r => r.id !== id);
   saveReminders(next);
   renderReminders();
@@ -381,6 +548,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   const localTz = getLocalTimeZone();
   document.getElementById('localTzBadge').textContent = `Local: ${localTz}`;
 
+  const runtimeModeEl = document.getElementById('runtimeModeStatus');
+  if (isNativeAndroidBridgeAvailable()) {
+    runtimeModeEl.textContent = 'Native Android AlarmManager Bridge Connected (Doze & Silent-Mode Bypass Active)';
+  } else {
+    runtimeModeEl.textContent = 'Browser / PWA Mode (Install the included Android TWA/WebView wrapper in /android-native to bypass Doze & silent mode when closed)';
+  }
+
   const tzSelect = document.getElementById('targetTz');
   ALLOWED_TIMEZONES.forEach(tz => {
     const opt = document.createElement('option');
@@ -395,10 +569,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   const startTimeEl = document.getElementById('startTime');
   const endDateEl = document.getElementById('endDate');
 
+  populateDateDropdowns(defaultTime.getFullYear());
+  populateTimeDropdowns();
   startDateEl.value = getLocalDateInputValue(defaultTime);
   startTimeEl.value = getLocalTimeInputValue(defaultTime);
+  syncDropdownsFromInputs();
 
-  // Explicitly invoke Android native picker on tap if supported
+  ['dateMonth', 'dateDay', 'dateYear', 'timeHour', 'timeMinute', 'timePeriod'].forEach(id => {
+    document.getElementById(id).addEventListener('change', syncInputsFromDropdowns);
+  });
+  startDateEl.addEventListener('change', syncDropdownsFromInputs);
+  startTimeEl.addEventListener('change', syncDropdownsFromInputs);
+
   [startDateEl, startTimeEl, endDateEl].forEach(el => {
     el.addEventListener('click', () => {
       if (typeof el.showPicker === 'function') {
@@ -414,11 +596,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   updateTzConversionPreview();
 
-  document.getElementById('repeatFreq').addEventListener('change', toggleRepeatControls);
+  document.getElementById('repeatFreq').addEventListener('change', () => syncRepeatSelectors('freq'));
+  document.getElementById('repeatUnit').addEventListener('change', () => syncRepeatSelectors('unit'));
   document.querySelectorAll('input[name="endType"]').forEach(el => {
-    el.addEventListener('change', toggleRepeatControls);
+    el.addEventListener('change', () => syncRepeatSelectors('end'));
   });
-  toggleRepeatControls();
+  syncRepeatSelectors('freq');
 
   const storedAudio = await getAudioFromIdb('default_alarm');
   if (storedAudio) {
@@ -435,6 +618,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       document.getElementById('audioStatus').textContent = `Selected & cached in IndexedDB: ${file.name}`;
     } catch {
       document.getElementById('audioStatus').textContent = `Selected for this session (storage fallback): ${file.name}`;
+    }
+    if (isNativeAndroidBridgeAvailable()) {
+      try {
+        const b64 = await blobToBase64(file);
+        window.AndroidAlarmBridge.saveCustomAudioBase64(file.name, b64);
+      } catch {}
     }
   });
 
@@ -479,6 +668,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const list = loadReminders();
     list.unshift(reminder);
     saveReminders(list);
+    syncNativeAndroidAlarm(reminder);
     renderReminders();
 
     const resetTime = new Date(Date.now() + 5 * 60000);
@@ -486,7 +676,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     tzSelect.value = ALLOWED_TIMEZONES.some(z => z.id === localTz) ? localTz : 'Europe/Istanbul';
     startDateEl.value = getLocalDateInputValue(resetTime);
     startTimeEl.value = getLocalTimeInputValue(resetTime);
-    toggleRepeatControls();
+    syncDropdownsFromInputs();
+    syncRepeatSelectors('freq');
     updateTzConversionPreview();
   });
 
@@ -495,6 +686,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
+
+  // Re-sync any active reminders to Android AlarmManager on startup
+  loadReminders().forEach(syncNativeAndroidAlarm);
 
   renderReminders();
   setInterval(checkDueReminders, 1000);
