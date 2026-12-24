@@ -273,6 +273,7 @@ function updateTzConversionPreview() {
   const dateVal = document.getElementById('startDate').value;
   const timeVal = document.getElementById('startTime').value;
   const targetTz = document.getElementById('targetTz').value;
+  await initBackgroundControls();
   const localTz = getLocalTimeZone();
   const el = document.getElementById('tzPreview');
 
@@ -693,3 +694,137 @@ document.addEventListener('DOMContentLoaded', async () => {
   renderReminders();
   setInterval(checkDueReminders, 1000);
 });
+
+
+const BG_COLOR_KEY = 'reminder_bg_color_v5';
+const BG_STORE = 'bg_images';
+let sessionBgImageUrl = null;
+
+function ensureBgStoreOnUpgrade() {
+  // Handled below via a dedicated small IndexedDB helper for background images
+}
+
+function openBgDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('reminder_bg_db', 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(BG_STORE)) {
+        db.createObjectStore(BG_STORE, { keyPath: 'id' });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function saveBgImageToIdb(file) {
+  const db = await openBgDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(BG_STORE, 'readwrite');
+    tx.objectStore(BG_STORE).put({ id: 'active_bg', name: file.name, blob: file });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function getBgImageFromIdb() {
+  try {
+    const db = await openBgDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(BG_STORE, 'readonly');
+      const req = tx.objectStore(BG_STORE).get('active_bg');
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function clearBgImageFromIdb() {
+  try {
+    const db = await openBgDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(BG_STORE, 'readwrite');
+      tx.objectStore(BG_STORE).delete('active_bg');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {}
+}
+
+function applyBackgroundColor(hex) {
+  document.documentElement.style.setProperty('--bg', hex);
+  document.body.style.backgroundColor = hex;
+  const colorPicker = document.getElementById('bgColorPicker');
+  if (colorPicker) colorPicker.value = hex;
+}
+
+function applyBackgroundImageUrl(url, label) {
+  if (url) {
+    document.body.style.backgroundImage = `url("${url}")`;
+    document.body.classList.add('has-bg-image');
+    const status = document.getElementById('bgStatus');
+    if (status && label) status.textContent = `Background image: ${label}`;
+  } else {
+    document.body.style.backgroundImage = '';
+    document.body.classList.remove('has-bg-image');
+  }
+}
+
+async function initBackgroundControls() {
+  const savedColor = localStorage.getItem(BG_COLOR_KEY) || '#0b1020';
+  applyBackgroundColor(savedColor);
+
+  const storedBg = await getBgImageFromIdb();
+  if (storedBg && storedBg.blob) {
+    sessionBgImageUrl = URL.createObjectURL(storedBg.blob);
+    applyBackgroundImageUrl(sessionBgImageUrl, storedBg.name);
+  } else {
+    document.getElementById('bgStatus').textContent = `Background colour: ${savedColor}`;
+  }
+
+  document.getElementById('bgColorPicker').addEventListener('input', (e) => {
+    const hex = e.target.value;
+    localStorage.setItem(BG_COLOR_KEY, hex);
+    applyBackgroundColor(hex);
+    if (!document.body.classList.contains('has-bg-image')) {
+      document.getElementById('bgStatus').textContent = `Background colour: ${hex}`;
+    }
+  });
+
+  document.getElementById('resetBgColorBtn').addEventListener('click', () => {
+    localStorage.removeItem(BG_COLOR_KEY);
+    applyBackgroundColor('#0b1020');
+    if (!document.body.classList.contains('has-bg-image')) {
+      document.getElementById('bgStatus').textContent = 'Background colour: #0b1020';
+    }
+  });
+
+  document.getElementById('bgImagePicker').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (sessionBgImageUrl) URL.revokeObjectURL(sessionBgImageUrl);
+    sessionBgImageUrl = URL.createObjectURL(file);
+    applyBackgroundImageUrl(sessionBgImageUrl, file.name);
+    try {
+      await saveBgImageToIdb(file);
+      document.getElementById('bgStatus').textContent = `Saved background image: ${file.name}`;
+    } catch {
+      document.getElementById('bgStatus').textContent = `Active for session: ${file.name}`;
+    }
+  });
+
+  document.getElementById('clearBgImageBtn').addEventListener('click', async () => {
+    if (sessionBgImageUrl) {
+      URL.revokeObjectURL(sessionBgImageUrl);
+      sessionBgImageUrl = null;
+    }
+    document.getElementById('bgImagePicker').value = '';
+    await clearBgImageFromIdb();
+    applyBackgroundImageUrl(null);
+    const hex = localStorage.getItem(BG_COLOR_KEY) || '#0b1020';
+    document.getElementById('bgStatus').textContent = `Background colour: ${hex}`;
+  });
+}

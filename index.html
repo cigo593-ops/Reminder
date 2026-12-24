@@ -15,6 +15,23 @@
       <span class="badge" id="localTzBadge">Local: detecting…</span>
     </header>
 
+    <section class="card" id="appearanceCard">
+      <h2>Background Appearance</h2>
+      <div class="bg-controls-row">
+        <label for="bgColorPicker" style="margin:0;">Colour:</label>
+        <input type="color" id="bgColorPicker" value="#0b1020" aria-label="Background colour picker" />
+        <button type="button" id="resetBgColorBtn">Reset Colour</button>
+      </div>
+      <div class="field" style="margin-bottom:8px;">
+        <label for="bgImagePicker">Or Background Image (.jpg, .png, .webp)</label>
+        <div class="audio-row">
+          <input type="file" id="bgImagePicker" accept="image/*" />
+          <button type="button" id="clearBgImageBtn">Remove Image</button>
+        </div>
+      </div>
+      <div class="audio-status" id="bgStatus">Using default background colour.</div>
+    </section>
+
     <form class="card" id="reminderForm">
       <h2>New Reminder</h2>
 

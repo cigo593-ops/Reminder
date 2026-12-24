@@ -287,3 +287,42 @@ button.success { background: rgba(16, 185, 129, 0.2); border-color: rgba(16, 185
   border: 1px solid rgba(16, 185, 129, 0.4);
   color: #a7f3d0;
 }
+
+body.has-bg-image {
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+}
+
+body.has-bg-image::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: rgba(11, 16, 32, 0.58);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.app, .alarm-modal {
+  position: relative;
+  z-index: 1;
+}
+
+.bg-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.bg-controls-row input[type="color"] {
+  width: 64px;
+  min-height: 44px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  cursor: pointer;
+}
