@@ -598,3 +598,9 @@ body.has-bg-image::before {
   padding: 10px 18px;
   font-weight: 700;
 }
+
+.m3-picker-label-spaced {
+  letter-spacing: 0.08em;
+  word-spacing: 0.25em;
+  margin-bottom: 6px;
+}

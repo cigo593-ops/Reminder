@@ -24,9 +24,11 @@ function updateIsoOutput() {
   if (!dateStr || !timeStr) return;
   const epoch = wallClockToEpochMs(dateStr, timeStr, tz);
   const offset = formatOffsetForZone(epoch, tz);
-  const iso = `${dateStr}T${timeStr}:00${offset}`;
+  const parts = dateStr.split('-');
+  const dmyDate = parts.length === 3 ? `${parts[2]}-${parts[1]}-${parts[0]}` : dateStr;
+  const iso = `${dmyDate}T${timeStr}:00${offset}`;
   const isoInput = document.getElementById('isoDateTime');
-  if (isoInput) isoInput.value = iso;
+  if (isoInput) isoInput.value = `${dateStr}T${timeStr}:00${offset}`;
   const display = document.getElementById('isoOutputDisplay');
   if (display) display.textContent = iso;
 }
@@ -939,6 +941,7 @@ function applyBackgroundImageUrl(url, label) {
 }
 
 async function initBackgroundControls() {
+  if (!document.getElementById('bgColorPicker')) return;
   const savedColor = localStorage.getItem(BG_COLOR_KEY) || '#0b1020';
   applyBackgroundColor(savedColor);
 

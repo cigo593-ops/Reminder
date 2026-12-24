@@ -1,4 +1,4 @@
-const CACHE_NAME = 'reminder-ist-ber-v8';
+const CACHE_NAME = 'reminder-ist-ber-v9';
 const ASSETS = [
   './',
   './index.html',
