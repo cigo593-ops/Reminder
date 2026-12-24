@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#2563eb" />
-  <title>REMİNDER — Time Zone Alarm</title>
+  <title>REMİNDER — İstanbul &amp; Berlin Alarm</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
@@ -35,12 +35,12 @@
         </div>
         <div class="field">
           <label for="startTime">Time</label>
-          <input type="time" id="startTime" required />
+          <input type="time" id="startTime" step="60" required />
         </div>
       </div>
 
       <div class="field">
-        <label for="targetTz">Target Time Zone (converts from your local browser zone)</label>
+        <label for="targetTz">Time Zone (İstanbul / Berlin)</label>
         <select id="targetTz"></select>
       </div>
 
@@ -54,6 +54,7 @@
             <option value="daily">Daily</option>
             <option value="weekly">Weekly</option>
             <option value="monthly">Monthly</option>
+            <option value="yearly">Yearly</option>
           </select>
         </div>
         <div class="field">

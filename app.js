@@ -1,22 +1,12 @@
 const DB_NAME = 'reminder_tz_db';
 const DB_VERSION = 1;
 const AUDIO_STORE = 'audio_files';
-const STORAGE_KEY = 'reminder_tz_items_v1';
+const STORAGE_KEY = 'reminder_tz_items_v2';
 
-const COMMON_TIMEZONES = [
-  'UTC',
-  'Europe/Istanbul',
-  'Europe/London',
-  'Europe/Berlin',
-  'Europe/Paris',
-  'America/New_York',
-  'America/Chicago',
-  'America/Denver',
-  'America/Los_Angeles',
-  'Asia/Dubai',
-  'Asia/Tokyo',
-  'Asia/Singapore',
-  'Australia/Sydney'
+// Strictly İstanbul and Berlin time zones
+const ALLOWED_TIMEZONES = [
+  { id: 'Europe/Istanbul', label: 'İstanbul (Europe/Istanbul)' },
+  { id: 'Europe/Berlin', label: 'Berlin (Europe/Berlin)' }
 ];
 
 let dbPromise = null;
@@ -71,16 +61,20 @@ async function getAudioFromIdb(id) {
 }
 
 function getLocalTimeZone() {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Istanbul';
 }
 
-function getTimeZoneList() {
-  const localTz = getLocalTimeZone();
-  const supported = typeof Intl.supportedValuesOf === 'function'
-    ? Intl.supportedValuesOf('timeZone')
-    : COMMON_TIMEZONES;
-  const set = new Set([localTz, ...COMMON_TIMEZONES, ...supported]);
-  return Array.from(set).sort((a, b) => a.localeCompare(b));
+function getLocalDateInputValue(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getLocalTimeInputValue(dateObj) {
+  const hh = String(dateObj.getHours()).padStart(2, '0');
+  const mm = String(dateObj.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
 }
 
 function getOffsetMinutes(date, timeZone) {
@@ -109,7 +103,7 @@ function getOffsetMinutes(date, timeZone) {
   return (asUtc - date.getTime()) / 60000;
 }
 
-// Anchors to the target time zone's wall clock (DST-aware)
+// Anchors to the selected city's wall clock (DST-aware for Berlin, UTC+3 for İstanbul)
 function wallClockToEpochMs(dateStr, timeStr, timeZone) {
   const [y, m, d] = dateStr.split('-').map(Number);
   const [hh, mm] = timeStr.split(':').map(Number);
@@ -153,13 +147,18 @@ function updateTzConversionPreview() {
   const el = document.getElementById('tzPreview');
 
   if (!dateVal || !timeVal) {
-    el.textContent = 'Select a date and time to preview local vs. target time zone conversion.';
+    el.textContent = 'Select a date and time to compare İstanbul and Berlin.';
     return;
   }
   const targetEpoch = wallClockToEpochMs(dateVal, timeVal, targetTz);
+  const istFormatted = formatInZone(targetEpoch, 'Europe/Istanbul');
+  const berFormatted = formatInZone(targetEpoch, 'Europe/Berlin');
   const localFormatted = formatInZone(targetEpoch, localTz);
-  const targetFormatted = formatInZone(targetEpoch, targetTz);
-  el.innerHTML = `<strong>Target (${targetTz}):</strong> ${targetFormatted}<br><strong>Your Local (${localTz}):</strong> ${localFormatted}`;
+
+  el.innerHTML =
+    `<strong>İstanbul:</strong> ${istFormatted}<br>` +
+    `<strong>Berlin:</strong> ${berFormatted}<br>` +
+    `<strong>Your Browser (${localTz}):</strong> ${localFormatted}`;
 }
 
 function toggleRepeatControls() {
@@ -175,9 +174,18 @@ function toggleRepeatControls() {
 function advanceWallClock(dateStr, freq, interval) {
   const [y, m, d] = dateStr.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
-  if (freq === 'daily') dt.setUTCDate(dt.getUTCDate() + interval);
-  else if (freq === 'weekly') dt.setUTCDate(dt.getUTCDate() + 7 * interval);
-  else if (freq === 'monthly') dt.setUTCMonth(dt.getUTCMonth() + interval);
+  if (freq === 'daily') {
+    dt.setUTCDate(dt.getUTCDate() + interval);
+  } else if (freq === 'weekly') {
+    dt.setUTCDate(dt.getUTCDate() + 7 * interval);
+  } else if (freq === 'monthly') {
+    dt.setUTCMonth(dt.getUTCMonth() + interval);
+  } else if (freq === 'yearly') {
+    const targetYear = y + interval;
+    // Clamp Feb 29 on non-leap years to Feb 28
+    const maxDay = new Date(Date.UTC(targetYear, m, 0)).getUTCDate();
+    return `${targetYear}-${String(m).padStart(2, '0')}-${String(Math.min(d, maxDay)).padStart(2, '0')}`;
+  }
   return dt.toISOString().slice(0, 10);
 }
 
@@ -268,7 +276,8 @@ async function triggerAlarm(reminder, epochMs) {
   activeAlarmReminder = { reminder, epochMs };
   document.getElementById('alarmTitle').textContent = reminder.title || 'REMİNDER';
   document.getElementById('alarmDesc').textContent = reminder.description || 'No description provided.';
-  document.getElementById('alarmTime').textContent = formatInZone(epochMs, getLocalTimeZone());
+  document.getElementById('alarmTime').textContent =
+    `İstanbul: ${formatInZone(epochMs, 'Europe/Istanbul')} | Berlin: ${formatInZone(epochMs, 'Europe/Berlin')}`;
   document.getElementById('alarmModal').classList.add('active');
 
   if ('Notification' in window && Notification.permission === 'granted') {
@@ -314,11 +323,10 @@ function renderReminders() {
     return;
   }
 
-  const localTz = getLocalTimeZone();
   container.innerHTML = list.map(r => {
     const nextEpoch = computeNextOccurrence(r);
     const nextText = nextEpoch
-      ? `${formatInZone(nextEpoch, localTz)} (local) / ${formatInZone(nextEpoch, r.targetTz)}`
+      ? `İstanbul: ${formatInZone(nextEpoch, 'Europe/Istanbul')} · Berlin: ${formatInZone(nextEpoch, 'Europe/Berlin')}`
       : 'Finished / Completed';
     const repeatLabel = r.repeatFreq === 'none'
       ? 'One-time'
@@ -334,10 +342,10 @@ function renderReminders() {
           <div>
             <div class="reminder-title">${escapeHtml(r.title)}</div>
             <div class="reminder-meta">${escapeHtml(r.description || '')}</div>
-            <div class="reminder-meta">Next: ${escapeHtml(nextText)}</div>
+            <div class="reminder-meta">Anchor: ${escapeHtml(r.targetTz)} · Next: ${escapeHtml(nextText)}</div>
             <div class="reminder-meta">${escapeHtml(repeatLabel)} · Audio: ${escapeHtml(r.audioName || 'Fallback tone')}</div>
           </div>
-          <button class="danger" onclick="deleteReminder('${r.id}')">Delete</button>
+          <button type="button" class="danger" onclick="deleteReminder('${r.id}')">Delete</button>
         </div>
       </div>
     `;
@@ -374,20 +382,35 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('localTzBadge').textContent = `Local: ${localTz}`;
 
   const tzSelect = document.getElementById('targetTz');
-  getTimeZoneList().forEach(tz => {
+  ALLOWED_TIMEZONES.forEach(tz => {
     const opt = document.createElement('option');
-    opt.value = tz;
-    opt.textContent = tz;
-    if (tz === localTz) opt.selected = true;
+    opt.value = tz.id;
+    opt.textContent = tz.label;
+    if (tz.id === localTz) opt.selected = true;
     tzSelect.appendChild(opt);
   });
 
-  const now = new Date(Date.now() + 5 * 60000);
-  document.getElementById('startDate').value = now.toISOString().slice(0, 10);
-  document.getElementById('startTime').value = now.toTimeString().slice(0, 5);
+  const defaultTime = new Date(Date.now() + 5 * 60000);
+  const startDateEl = document.getElementById('startDate');
+  const startTimeEl = document.getElementById('startTime');
+  const endDateEl = document.getElementById('endDate');
+
+  startDateEl.value = getLocalDateInputValue(defaultTime);
+  startTimeEl.value = getLocalTimeInputValue(defaultTime);
+
+  // Explicitly invoke Android native picker on tap if supported
+  [startDateEl, startTimeEl, endDateEl].forEach(el => {
+    el.addEventListener('click', () => {
+      if (typeof el.showPicker === 'function') {
+        try { el.showPicker(); } catch {}
+      }
+    });
+  });
 
   ['startDate', 'startTime', 'targetTz'].forEach(id => {
-    document.getElementById(id).addEventListener('change', updateTzConversionPreview);
+    const el = document.getElementById(id);
+    el.addEventListener('input', updateTzConversionPreview);
+    el.addEventListener('change', updateTzConversionPreview);
   });
   updateTzConversionPreview();
 
@@ -438,13 +461,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
       title: document.getElementById('title').value.trim() || 'REMİNDER',
       description: document.getElementById('description').value.trim(),
-      startDate: document.getElementById('startDate').value,
-      startTime: document.getElementById('startTime').value,
-      targetTz: document.getElementById('targetTz').value,
+      startDate: startDateEl.value,
+      startTime: startTimeEl.value,
+      targetTz: tzSelect.value,
       repeatFreq,
       repeatInterval: Math.max(1, Number(document.getElementById('repeatInterval').value) || 1),
       endType,
-      endDate: document.getElementById('endDate').value,
+      endDate: endDateEl.value,
       endCount: Math.max(1, Number(document.getElementById('endCount').value) || 1),
       audioId: 'default_alarm',
       audioName,
@@ -457,10 +480,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     list.unshift(reminder);
     saveReminders(list);
     renderReminders();
+
+    const resetTime = new Date(Date.now() + 5 * 60000);
     e.target.reset();
-    document.getElementById('targetTz').value = localTz;
-    document.getElementById('startDate').value = now.toISOString().slice(0, 10);
-    document.getElementById('startTime').value = now.toTimeString().slice(0, 5);
+    tzSelect.value = ALLOWED_TIMEZONES.some(z => z.id === localTz) ? localTz : 'Europe/Istanbul';
+    startDateEl.value = getLocalDateInputValue(resetTime);
+    startTimeEl.value = getLocalTimeInputValue(resetTime);
     toggleRepeatControls();
     updateTzConversionPreview();
   });

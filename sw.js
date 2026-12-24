@@ -1,4 +1,4 @@
-const CACHE_NAME = 'reminder-tz-v1';
+const CACHE_NAME = 'reminder-ist-ber-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -41,9 +41,7 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-      if (clients.length > 0) {
-        return clients[0].focus();
-      }
+      if (clients.length > 0) return clients[0].focus();
       return self.clients.openWindow('./index.html');
     })
   );

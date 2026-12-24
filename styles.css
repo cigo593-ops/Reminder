@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --bg: #0b1020;
   --surface: #131b33;
   --surface-2: #1b2647;
@@ -8,7 +9,7 @@
   --accent-hover: #2563eb;
   --danger: #ef4444;
   --success: #10b981;
-  --border: rgba(255, 255, 255, 0.12);
+  --border: rgba(255, 255, 255, 0.16);
   --radius: 14px;
 }
 
@@ -20,7 +21,6 @@ body {
   background: var(--bg);
   color: var(--text);
   line-height: 1.5;
-  -webkit-tap-highlight-color: transparent;
 }
 
 .app {
@@ -83,6 +83,7 @@ label {
   margin-bottom: 6px;
 }
 
+/* Native Android pickers & <select> dropdowns: preserve native OS picker chrome */
 input[type="text"],
 input[type="date"],
 input[type="time"],
@@ -90,12 +91,37 @@ input[type="number"],
 textarea,
 select {
   width: 100%;
+  min-height: 48px;
   padding: 11px 12px;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: var(--surface-2);
+  background-color: var(--surface-2);
   color: var(--text);
-  font-size: 1rem;
+  font-size: 16px;
+  font-family: inherit;
+  touch-action: manipulation;
+}
+
+select {
+  appearance: auto;
+  -webkit-appearance: menulist;
+  cursor: pointer;
+}
+
+input[type="date"],
+input[type="time"] {
+  appearance: auto;
+  -webkit-appearance: textfield;
+  position: relative;
+  z-index: 1;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator {
+  opacity: 1;
+  cursor: pointer;
+  padding: 4px;
+  filter: invert(0.9);
 }
 
 textarea {
@@ -126,6 +152,7 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-height: 42px;
   padding: 8px 12px;
   border-radius: 999px;
   background: var(--surface-2);
@@ -155,9 +182,8 @@ textarea {
 }
 
 button {
-  appearance: none;
-  border: none;
   border-radius: 10px;
+  min-height: 44px;
   padding: 11px 16px;
   font-size: 0.95rem;
   font-weight: 600;
@@ -165,6 +191,7 @@ button {
   color: var(--text);
   background: var(--surface-2);
   border: 1px solid var(--border);
+  touch-action: manipulation;
 }
 
 button.primary {
