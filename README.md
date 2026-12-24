@@ -1,7 +1,9 @@
-# REMİNDER (v7)
+# REMİNDER (v8)
 
-Android-focused **İstanbul & Berlin** time-zone-aware reminder web app + native Android `AlarmManager` bridge.
+Fixed cross-platform compatibility across **Linux PC**, **Windows 11 PC**, and **Android** browsers/WebView.
 
-## What's Updated in v7
-- Removed the legacy dropdown/native Date & Time picker block (`Date (Android Dropdown + Native Picker)`, `Native:`, `Time (Android Dropdown + Native Picker)`).
-- Added an interactive **Material 3 Date Picker** dialog followed by a **24-hour Clock Time Picker** dialog that outputs the selected ISO 8601 date-time with timezone offset (`YYYY-MM-DDTHH:MM:00+HH:MM`).
+## Fixes in v8
+- Removed the leftover orphan `Time (Android Dropdown + Native Picker)` markup block from `index.html` that broke layout/form structure.
+- Removed the top-level `await initBackgroundControls()` syntax error inside `updateTzConversionPreview()` in `app.js` (which prevented the entire script from executing on Linux, Windows 11, and Android).
+- Added pointer drag/scrubbing on the Material 3 24-hour clock face (`pointerdown`, `pointermove`, `pointerup`).
+- Bumped service worker cache to `reminder-ist-ber-v8`.

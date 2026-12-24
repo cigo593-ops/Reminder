@@ -236,6 +236,44 @@ function initMaterial3Pickers(defaultDateObj) {
     updateTzConversionPreview();
   });
 
+
+  const clockFace = document.getElementById('m3ClockFace');
+  let isDraggingClock = false;
+  const updateFromPointer = (clientX, clientY) => {
+    const rect = clockFace.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    let angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
+    if (angleDeg < 0) angleDeg += 360;
+    if (m3ClockMode === 'hour') {
+      const step = Math.round(angleDeg / 30) % 12;
+      const isInner = dist < rect.width * 0.30;
+      if (isInner) {
+        m3Hour24 = step === 0 ? 0 : step + 12;
+      } else {
+        m3Hour24 = step === 0 ? 12 : step;
+      }
+    } else {
+      m3Minute = Math.round(angleDeg / 6) % 60;
+    }
+    syncM3TimeInputs();
+  };
+  clockFace.addEventListener('pointerdown', (e) => {
+    isDraggingClock = true;
+    clockFace.setPointerCapture?.(e.pointerId);
+    updateFromPointer(e.clientX, e.clientY);
+  });
+  clockFace.addEventListener('pointermove', (e) => {
+    if (!isDraggingClock) return;
+    updateFromPointer(e.clientX, e.clientY);
+  });
+  const endDrag = () => { isDraggingClock = false; };
+  clockFace.addEventListener('pointerup', endDrag);
+  clockFace.addEventListener('pointercancel', endDrag);
+
   updateIsoOutput();
 }
 
@@ -407,7 +445,6 @@ function updateTzConversionPreview() {
   const dateVal = document.getElementById('startDate').value;
   const timeVal = document.getElementById('startTime').value;
   const targetTz = document.getElementById('targetTz').value;
-  await initBackgroundControls();
   const localTz = getLocalTimeZone();
   updateIsoOutput();
   const el = document.getElementById('tzPreview');
@@ -818,6 +855,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Re-sync any active reminders to Android AlarmManager on startup
   loadReminders().forEach(syncNativeAndroidAlarm);
 
+  await initBackgroundControls();
   renderReminders();
   setInterval(checkDueReminders, 1000);
 });
