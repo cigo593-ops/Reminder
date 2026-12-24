@@ -1,108 +1,242 @@
 
-function populateDateDropdowns(baseYear) {
-  const monthEl = document.getElementById('dateMonth');
-  const dayEl = document.getElementById('dateDay');
-  const yearEl = document.getElementById('dateYear');
+let m3SelectedYear = 2026;
+let m3SelectedMonth = 12; // 1-12
+let m3SelectedDay = 24;
+let m3ViewYear = 2026;
+let m3ViewMonth = 12;
+let m3Hour24 = 10;
+let m3Minute = 45;
+let m3ClockMode = 'hour'; // 'hour' | 'minute'
 
-  monthEl.innerHTML = '';
-  for (let m = 1; m <= 12; m++) {
-    const opt = document.createElement('option');
-    opt.value = String(m).padStart(2, '0');
-    opt.textContent = new Date(2026, m - 1, 1).toLocaleString(undefined, { month: 'short' });
-    monthEl.appendChild(opt);
-  }
-
-  yearEl.innerHTML = '';
-  for (let y = baseYear - 1; y <= baseYear + 25; y++) {
-    const opt = document.createElement('option');
-    opt.value = String(y);
-    opt.textContent = String(y);
-    yearEl.appendChild(opt);
-  }
-
-  rebuildDaysForSelectedMonthYear();
+function formatOffsetForZone(epochMs, timeZone) {
+  const offsetMin = getOffsetMinutes(new Date(epochMs), timeZone);
+  const sign = offsetMin >= 0 ? '+' : '-';
+  const abs = Math.abs(Math.round(offsetMin));
+  const hh = String(Math.floor(abs / 60)).padStart(2, '0');
+  const mm = String(abs % 60).padStart(2, '0');
+  return `${sign}${hh}:${mm}`;
 }
 
-function rebuildDaysForSelectedMonthYear() {
-  const monthEl = document.getElementById('dateMonth');
-  const dayEl = document.getElementById('dateDay');
-  const yearEl = document.getElementById('dateYear');
-  const y = Number(yearEl.value) || 2026;
-  const m = Number(monthEl.value) || 1;
-  const prevDay = Number(dayEl.value) || 1;
-  const maxDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
-
-  dayEl.innerHTML = '';
-  for (let d = 1; d <= maxDay; d++) {
-    const opt = document.createElement('option');
-    opt.value = String(d).padStart(2, '0');
-    opt.textContent = String(d).padStart(2, '0');
-    dayEl.appendChild(opt);
-  }
-  dayEl.value = String(Math.min(prevDay, maxDay)).padStart(2, '0');
+function updateIsoOutput() {
+  const dateStr = document.getElementById('startDate').value;
+  const timeStr = document.getElementById('startTime').value;
+  const tz = document.getElementById('targetTz')?.value || 'Europe/Istanbul';
+  if (!dateStr || !timeStr) return;
+  const epoch = wallClockToEpochMs(dateStr, timeStr, tz);
+  const offset = formatOffsetForZone(epoch, tz);
+  const iso = `${dateStr}T${timeStr}:00${offset}`;
+  const isoInput = document.getElementById('isoDateTime');
+  if (isoInput) isoInput.value = iso;
+  const display = document.getElementById('isoOutputDisplay');
+  if (display) display.textContent = iso;
 }
 
-function populateTimeDropdowns() {
-  const hourEl = document.getElementById('timeHour');
-  const minEl = document.getElementById('timeMinute');
-  hourEl.innerHTML = '';
-  for (let h = 0; h < 24; h++) {
-    const opt = document.createElement('option');
-    opt.value = String(h).padStart(2, '0');
-    opt.textContent = String(h).padStart(2, '0');
-    hourEl.appendChild(opt);
+function renderM3Calendar() {
+  const monthLabel = document.getElementById('m3MonthLabel');
+  const headline = document.getElementById('m3DateHeadline');
+  const grid = document.getElementById('m3DaysGrid');
+  if (!monthLabel || !headline || !grid) return;
+
+  const viewDate = new Date(Date.UTC(m3ViewYear, m3ViewMonth - 1, 1));
+  monthLabel.textContent = viewDate.toLocaleString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+  const selDate = new Date(Date.UTC(m3SelectedYear, m3SelectedMonth - 1, m3SelectedDay));
+  headline.textContent = selDate.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+  const firstWeekday = viewDate.getUTCDay();
+  const daysInMonth = new Date(Date.UTC(m3ViewYear, m3ViewMonth, 0)).getUTCDate();
+
+  grid.innerHTML = '';
+  for (let i = 0; i < firstWeekday; i++) {
+    grid.appendChild(document.createElement('span'));
   }
-  minEl.innerHTML = '';
-  for (let m = 0; m < 60; m++) {
-    const opt = document.createElement('option');
-    opt.value = String(m).padStart(2, '0');
-    opt.textContent = String(m).padStart(2, '0');
-    minEl.appendChild(opt);
+  for (let d = 1; d <= daysInMonth; d++) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'm3-day-btn' + (
+      d === m3SelectedDay && m3ViewMonth === m3SelectedMonth && m3ViewYear === m3SelectedYear ? ' selected' : ''
+    );
+    btn.textContent = String(d);
+    btn.addEventListener('click', () => {
+      m3SelectedYear = m3ViewYear;
+      m3SelectedMonth = m3ViewMonth;
+      m3SelectedDay = d;
+      renderM3Calendar();
+    });
+    grid.appendChild(btn);
   }
 }
 
-function syncDropdownsFromInputs() {
-  const dateVal = document.getElementById('startDate').value;
-  const timeVal = document.getElementById('startTime').value;
-  if (dateVal && /^\d{4}-\d{2}-\d{2}$/.test(dateVal)) {
-    const [y, m, d] = dateVal.split('-');
-    const yearEl = document.getElementById('dateYear');
-    if (!Array.from(yearEl.options).some(o => o.value === y)) {
-      const opt = document.createElement('option');
-      opt.value = y;
-      opt.textContent = y;
-      yearEl.appendChild(opt);
+function renderM3ClockFace() {
+  const face = document.getElementById('m3ClockFace');
+  const hand = document.getElementById('m3ClockHand');
+  if (!face || !hand) return;
+
+  face.querySelectorAll('.m3-clock-num').forEach(n => n.remove());
+
+  const cx = 110;
+  const cy = 110;
+
+  if (m3ClockMode === 'hour') {
+    const outerHours = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    const innerHours = [0, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+
+    outerHours.forEach((h, idx) => {
+      const angle = (idx * 30 - 90) * (Math.PI / 180);
+      const r = 86;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'm3-clock-num' + (m3Hour24 === h ? ' active' : '');
+      btn.textContent = String(h).padStart(2, '0');
+      btn.style.left = `${cx + r * Math.cos(angle)}px`;
+      btn.style.top = `${cy + r * Math.sin(angle)}px`;
+      btn.addEventListener('click', () => {
+        m3Hour24 = h;
+        syncM3TimeInputs();
+      });
+      face.appendChild(btn);
+    });
+
+    innerHours.forEach((h, idx) => {
+      const angle = (idx * 30 - 90) * (Math.PI / 180);
+      const r = 54;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'm3-clock-num' + (m3Hour24 === h ? ' active' : '');
+      btn.textContent = String(h).padStart(2, '0');
+      btn.style.left = `${cx + r * Math.cos(angle)}px`;
+      btn.style.top = `${cy + r * Math.sin(angle)}px`;
+      btn.addEventListener('click', () => {
+        m3Hour24 = h;
+        syncM3TimeInputs();
+      });
+      face.appendChild(btn);
+    });
+
+    const isInner = m3Hour24 === 0 || m3Hour24 >= 13;
+    const deg = (m3Hour24 % 12) * 30;
+    hand.style.height = isInner ? '54px' : '86px';
+    hand.style.marginTop = isInner ? '-54px' : '-86px';
+    hand.style.transform = `rotate(${deg}deg)`;
+  } else {
+    for (let m = 0; m < 60; m += 5) {
+      const angle = (m * 6 - 90) * (Math.PI / 180);
+      const r = 86;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'm3-clock-num' + (m3Minute === m ? ' active' : '');
+      btn.textContent = String(m).padStart(2, '0');
+      btn.style.left = `${cx + r * Math.cos(angle)}px`;
+      btn.style.top = `${cy + r * Math.sin(angle)}px`;
+      btn.addEventListener('click', () => {
+        m3Minute = m;
+        syncM3TimeInputs();
+      });
+      face.appendChild(btn);
     }
-    yearEl.value = y;
-    document.getElementById('dateMonth').value = m;
-    rebuildDaysForSelectedMonthYear();
-    document.getElementById('dateDay').value = d;
+    const deg = m3Minute * 6;
+    hand.style.height = '86px';
+    hand.style.marginTop = '-86px';
+    hand.style.transform = `rotate(${deg}deg)`;
   }
-  if (timeVal && /^\d{2}:\d{2}$/.test(timeVal)) {
-    const [hh, mm] = timeVal.split(':');
-    document.getElementById('timePeriod').value = '24h';
-    document.getElementById('timeHour').value = hh;
-    document.getElementById('timeMinute').value = mm;
-  }
+
+  document.getElementById('m3ModeHourBtn').classList.toggle('active', m3ClockMode === 'hour');
+  document.getElementById('m3ModeMinBtn').classList.toggle('active', m3ClockMode === 'minute');
 }
 
-function syncInputsFromDropdowns() {
-  rebuildDaysForSelectedMonthYear();
-  const y = document.getElementById('dateYear').value;
-  const m = document.getElementById('dateMonth').value;
-  const d = document.getElementById('dateDay').value;
-  document.getElementById('startDate').value = `${y}-${m}-${d}`;
+function syncM3TimeInputs() {
+  document.getElementById('m3HourInput').value = String(m3Hour24).padStart(2, '0');
+  document.getElementById('m3MinuteInput').value = String(m3Minute).padStart(2, '0');
+  renderM3ClockFace();
+}
 
-  let h = Number(document.getElementById('timeHour').value) || 0;
-  const mm = document.getElementById('timeMinute').value || '00';
-  const period = document.getElementById('timePeriod').value;
-  if (period === 'AM') {
-    h = h % 12;
-  } else if (period === 'PM') {
-    h = (h % 12) + 12;
-  }
-  document.getElementById('startTime').value = `${String(h).padStart(2, '0')}:${mm}`;
-  updateTzConversionPreview();
+function initMaterial3Pickers(defaultDateObj) {
+  m3SelectedYear = defaultDateObj.getFullYear();
+  m3SelectedMonth = defaultDateObj.getMonth() + 1;
+  m3SelectedDay = defaultDateObj.getDate();
+  m3ViewYear = m3SelectedYear;
+  m3ViewMonth = m3SelectedMonth;
+  m3Hour24 = defaultDateObj.getHours();
+  m3Minute = defaultDateObj.getMinutes();
+
+  document.getElementById('openM3PickerBtn').addEventListener('click', () => {
+    const curDate = document.getElementById('startDate').value;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(curDate)) {
+      const [y, m, d] = curDate.split('-').map(Number);
+      m3SelectedYear = y; m3SelectedMonth = m; m3SelectedDay = d;
+      m3ViewYear = y; m3ViewMonth = m;
+    }
+    const curTime = document.getElementById('startTime').value;
+    if (/^\d{2}:\d{2}$/.test(curTime)) {
+      const [hh, mm] = curTime.split(':').map(Number);
+      m3Hour24 = hh; m3Minute = mm;
+    }
+    renderM3Calendar();
+    document.getElementById('m3DateDialog').classList.add('active');
+  });
+
+  document.getElementById('m3PrevMonthBtn').addEventListener('click', () => {
+    m3ViewMonth -= 1;
+    if (m3ViewMonth < 1) { m3ViewMonth = 12; m3ViewYear -= 1; }
+    renderM3Calendar();
+  });
+
+  document.getElementById('m3NextMonthBtn').addEventListener('click', () => {
+    m3ViewMonth += 1;
+    if (m3ViewMonth > 12) { m3ViewMonth = 1; m3ViewYear += 1; }
+    renderM3Calendar();
+  });
+
+  document.getElementById('m3DateCancelBtn').addEventListener('click', () => {
+    document.getElementById('m3DateDialog').classList.remove('active');
+  });
+
+  document.getElementById('m3DateNextBtn').addEventListener('click', () => {
+    document.getElementById('m3DateDialog').classList.remove('active');
+    m3ClockMode = 'hour';
+    syncM3TimeInputs();
+    document.getElementById('m3TimeDialog').classList.add('active');
+  });
+
+  document.getElementById('m3TimeBackBtn').addEventListener('click', () => {
+    document.getElementById('m3TimeDialog').classList.remove('active');
+    renderM3Calendar();
+    document.getElementById('m3DateDialog').classList.add('active');
+  });
+
+  document.getElementById('m3ModeHourBtn').addEventListener('click', () => {
+    m3ClockMode = 'hour';
+    renderM3ClockFace();
+  });
+
+  document.getElementById('m3ModeMinBtn').addEventListener('click', () => {
+    m3ClockMode = 'minute';
+    renderM3ClockFace();
+  });
+
+  document.getElementById('m3HourInput').addEventListener('change', (e) => {
+    m3Hour24 = Math.max(0, Math.min(23, Number(e.target.value) || 0));
+    syncM3TimeInputs();
+  });
+
+  document.getElementById('m3MinuteInput').addEventListener('change', (e) => {
+    m3Minute = Math.max(0, Math.min(59, Number(e.target.value) || 0));
+    syncM3TimeInputs();
+  });
+
+  document.getElementById('m3TimeConfirmBtn').addEventListener('click', () => {
+    const h = Math.max(0, Math.min(23, Number(document.getElementById('m3HourInput').value) || 0));
+    const m = Math.max(0, Math.min(59, Number(document.getElementById('m3MinuteInput').value) || 0));
+    const dateStr = `${m3SelectedYear}-${String(m3SelectedMonth).padStart(2, '0')}-${String(m3SelectedDay).padStart(2, '0')}`;
+    const timeStr = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    document.getElementById('startDate').value = dateStr;
+    document.getElementById('startTime').value = timeStr;
+    document.getElementById('m3TimeDialog').classList.remove('active');
+    updateIsoOutput();
+    updateTzConversionPreview();
+  });
+
+  updateIsoOutput();
 }
 
 const DB_NAME = 'reminder_tz_db';
@@ -275,6 +409,7 @@ function updateTzConversionPreview() {
   const targetTz = document.getElementById('targetTz').value;
   await initBackgroundControls();
   const localTz = getLocalTimeZone();
+  updateIsoOutput();
   const el = document.getElementById('tzPreview');
 
   if (!dateVal || !timeVal) {
@@ -570,17 +705,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   const startTimeEl = document.getElementById('startTime');
   const endDateEl = document.getElementById('endDate');
 
-  populateDateDropdowns(defaultTime.getFullYear());
-  populateTimeDropdowns();
   startDateEl.value = getLocalDateInputValue(defaultTime);
   startTimeEl.value = getLocalTimeInputValue(defaultTime);
-  syncDropdownsFromInputs();
-
-  ['dateMonth', 'dateDay', 'dateYear', 'timeHour', 'timeMinute', 'timePeriod'].forEach(id => {
-    document.getElementById(id).addEventListener('change', syncInputsFromDropdowns);
-  });
-  startDateEl.addEventListener('change', syncDropdownsFromInputs);
-  startTimeEl.addEventListener('change', syncDropdownsFromInputs);
+  initMaterial3Pickers(defaultTime);
 
   [startDateEl, startTimeEl, endDateEl].forEach(el => {
     el.addEventListener('click', () => {
@@ -677,7 +804,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     tzSelect.value = ALLOWED_TIMEZONES.some(z => z.id === localTz) ? localTz : 'Europe/Istanbul';
     startDateEl.value = getLocalDateInputValue(resetTime);
     startTimeEl.value = getLocalTimeInputValue(resetTime);
-    syncDropdownsFromInputs();
+    initMaterial3Pickers(resetTime);
     syncRepeatSelectors('freq');
     updateTzConversionPreview();
   });

@@ -45,21 +45,18 @@
         <textarea id="description" placeholder="Add notes, meeting link, or checklist details…"></textarea>
       </div>
 
-      <div class="grid-2">
-        <div class="field">
-          <label>Date (Android Dropdown + Native Picker)</label>
-          <div class="picker-box">
-            <div class="picker-row-3">
-              <select id="dateMonth" aria-label="Month"></select>
-              <select id="dateDay" aria-label="Day"></select>
-              <select id="dateYear" aria-label="Year"></select>
-            </div>
-            <div class="native-subrow">
-              <span>Native:</span>
-              <input type="date" id="startDate" required />
-            </div>
+            <div class="m3-picker-card">
+        <div class="m3-picker-header">
+          <div>
+            <div class="m3-picker-label">Schedule (Material 3 Date &amp; 24h Time)</div>
+            <div class="m3-iso-display" id="isoOutputDisplay">2026-12-24T10:45:00+03:00</div>
           </div>
+          <button type="button" class="m3-open-btn" id="openM3PickerBtn">Pick Date &amp; Time</button>
         </div>
+        <input type="hidden" id="startDate" required />
+        <input type="hidden" id="startTime" required />
+        <input type="hidden" id="isoDateTime" />
+      </div>
 
         <div class="field">
           <label>Time (Android Dropdown + Native Picker)</label>
@@ -166,6 +163,60 @@
       <p id="alarmDesc"></p>
       <p class="notice" id="alarmTime"></p>
       <button type="button" class="primary" id="dismissAlarmBtn">Dismiss Alarm</button>
+    </div>
+  </div>
+
+
+  <!-- Material 3 Date Picker Dialog -->
+  <div class="m3-dialog-backdrop" id="m3DateDialog" role="dialog" aria-modal="true" aria-labelledby="m3DateTitle">
+    <div class="m3-dialog">
+      <div class="m3-dialog-eyebrow">Select date</div>
+      <div class="m3-dialog-headline" id="m3DateHeadline">Thu, Dec 24</div>
+      <div class="m3-date-nav">
+        <button type="button" class="m3-icon-btn" id="m3PrevMonthBtn" aria-label="Previous month">&lsaquo;</button>
+        <div class="m3-month-label" id="m3MonthLabel">December 2026</div>
+        <button type="button" class="m3-icon-btn" id="m3NextMonthBtn" aria-label="Next month">&rsaquo;</button>
+      </div>
+      <div class="m3-weekdays">
+        <span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span>
+      </div>
+      <div class="m3-days-grid" id="m3DaysGrid"></div>
+      <div class="m3-dialog-actions">
+        <button type="button" class="m3-text-btn" id="m3DateCancelBtn">Cancel</button>
+        <button type="button" class="m3-filled-btn" id="m3DateNextBtn">Next (24h Time)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Material 3 24-Hour Time Picker Dialog -->
+  <div class="m3-dialog-backdrop" id="m3TimeDialog" role="dialog" aria-modal="true" aria-labelledby="m3TimeTitle">
+    <div class="m3-dialog">
+      <div class="m3-dialog-eyebrow" id="m3TimeTitle">Enter time (24-hour)</div>
+      <div class="m3-time-inputs">
+        <div class="m3-time-seg">
+          <input type="number" id="m3HourInput" min="0" max="23" value="10" aria-label="Hour (00-23)" />
+          <span>Hour</span>
+        </div>
+        <div class="m3-time-colon">:</div>
+        <div class="m3-time-seg">
+          <input type="number" id="m3MinuteInput" min="0" max="59" value="45" aria-label="Minute (00-59)" />
+          <span>Minute</span>
+        </div>
+      </div>
+      <div class="m3-clock-wrap">
+        <div class="m3-clock-face" id="m3ClockFace">
+          <div class="m3-clock-hand" id="m3ClockHand"></div>
+          <div class="m3-clock-center"></div>
+        </div>
+        <div class="m3-clock-mode-toggle">
+          <button type="button" class="m3-mode-chip active" id="m3ModeHourBtn">Hour</button>
+          <button type="button" class="m3-mode-chip" id="m3ModeMinBtn">Minute</button>
+        </div>
+      </div>
+      <div class="m3-dialog-actions">
+        <button type="button" class="m3-text-btn" id="m3TimeBackBtn">Back</button>
+        <button type="button" class="m3-filled-btn" id="m3TimeConfirmBtn">OK</button>
+      </div>
     </div>
   </div>
 
